@@ -1,14 +1,16 @@
-import { View, Text, Switch, TouchableOpacity, ScrollView, Alert } from "react-native";
-import { Stack } from "expo-router";
+import { View, Text, Switch, TouchableOpacity, ScrollView, Linking } from "react-native";
+import { Stack, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "nativewind";
+import Constants from "expo-constants";
 import { usePro } from "@/contexts/ProContext";
 import { useT } from "@/contexts/I18nContext";
 import { useTheme, ThemePreference } from "@/contexts/ThemeContext";
 import { useUnits } from "@/contexts/UnitsContext";
 import type { Lang } from "@/contexts/I18nContext";
 import type { UnitSystem } from "@tripplanner/shared";
+import { PRIVACY_POLICY_URLS } from "@/lib/links";
 
 function OptionSelector<T extends string>({
   options, value, onChange, isDark,
@@ -45,6 +47,7 @@ function OptionSelector<T extends string>({
 }
 
 export default function SettingsScreen() {
+  const router = useRouter();
   const { isPro, setIsPro } = usePro();
   const { t, lang, setLang } = useT();
   const { preference, setPreference } = useTheme();
@@ -89,7 +92,7 @@ export default function SettingsScreen() {
                   <Ionicons name="star" size={22} color="#2563eb" />
                 </View>
                 <View className="flex-1">
-                  <Text className="font-bold text-slate-900 dark:text-white">{t.proPlan}</Text>
+                  <Text className="font-bold text-slate-900 dark:text-white">{t.proPlan(Constants.expoConfig?.name ?? "TripPlanner")}</Text>
                   <Text className="text-sm text-slate-500 dark:text-slate-400">{t.proPlanDesc}</Text>
                 </View>
                 <View className="bg-blue-50 dark:bg-blue-950 rounded-full px-3 py-1">
@@ -108,7 +111,7 @@ export default function SettingsScreen() {
                   </View>
                 </View>
                 <TouchableOpacity
-                  onPress={() => Alert.alert(t.comingSoon, t.upgradeComingSoonMsg, [{ text: t.understood }])}
+                  onPress={() => router.push("/pro")}
                   className="rounded-2xl py-3.5 items-center flex-row justify-center gap-2"
                   style={{ backgroundColor: "#2563eb" }}
                 >
@@ -157,7 +160,7 @@ export default function SettingsScreen() {
         </View>
 
         {/* DEV toggle */}
-        {__DEV__ && (
+        {__DEV__ && setIsPro && (
           <View className="mx-4 mt-4 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-900 rounded-2xl p-4">
             <View className="flex-row items-center gap-2 mb-3">
               <Ionicons name="code-slash-outline" size={16} color={isDark ? "#fbbf24" : "#92400e"} />
@@ -182,8 +185,15 @@ export default function SettingsScreen() {
           <View className="px-4 py-4 gap-3">
             <View className="flex-row items-center justify-between">
               <Text className="text-sm text-slate-700 dark:text-slate-200">{t.version}</Text>
-              <Text className="text-sm text-slate-400 dark:text-slate-500">1.0.0</Text>
+              <Text className="text-sm text-slate-400 dark:text-slate-500">{Constants.expoConfig?.version}</Text>
             </View>
+            <TouchableOpacity
+              onPress={() => Linking.openURL(PRIVACY_POLICY_URLS[lang])}
+              className="flex-row items-center justify-between pt-3 border-t border-slate-50 dark:border-zinc-800"
+            >
+              <Text className="text-sm text-slate-700 dark:text-slate-200">{t.privacyPolicy}</Text>
+              <Ionicons name="open-outline" size={16} color="#94a3b8" />
+            </TouchableOpacity>
             <View className="flex-row items-center gap-2 pt-1 border-t border-slate-50 dark:border-zinc-800">
               <Ionicons name="lock-closed-outline" size={14} color="#94a3b8" />
               <Text className="text-xs text-slate-400 dark:text-slate-500 flex-1">{t.localDataNote}</Text>
