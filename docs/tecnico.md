@@ -187,6 +187,24 @@ resuelven al compilar (`apps/android/app.config.ts`). Los campos sensibles de la
 (documentos, referencias de reserva, notas) se cifran con claves guardadas en el Keystore vía
 `expo-secure-store` (`apps/android/src/crypto/fieldEncryption.ts`).
 
+## Qué datos salen del móvil (Android)
+
+La app Android no tiene servidor propio ni SDK de analítica o de informes de fallos. Estos son
+todos sus destinos de red. Cada uno recibe además, como cualquier petición, la IP del móvil.
+Un destino nuevo se añade aquí en el mismo PR que lo introduce: de esta tabla salen el
+formulario de seguridad de datos de Google Play y la política de privacidad. Se contrasta con
+`grep -rnE "fetch\(|https?://" apps/android/app apps/android/src` (fuera de
+`apps/android/src/db/seed.ts`, que solo existe en desarrollo).
+
+| Destino | Qué recibe | Cuándo | Fichero |
+|---|---|---|---|
+| Nominatim de OpenStreetMap (`nominatim.openstreetmap.org`) | El texto del lugar que se geocodifica: nombre, dirección, región y país de un punto de inmersión; dirección o nombre y ciudad de un alojamiento; lugar o nombre y ciudad de una actividad; origen o destino de un vuelo que no es un código IATA conocido. Lleva el `User-Agent` fijo de la app | Al guardar uno de esos elementos si aún no tiene coordenadas | `apps/android/src/lib/geocode.ts`, llamado desde `apps/android/src/components/forms/` (`DiveSiteFormModal`, `AccommodationFormModal`, `ActivityFormModal`, `FlightFormModal`) |
+| unpkg.com | La petición de Leaflet, markercluster y MapLibre, en versiones fijas | Al abrir un mapa (la WebView los carga) | `apps/android/app/trips/[id]/map.tsx`, `apps/android/src/components/DiveSitesMapModal.tsx` |
+| OpenFreeMap (`tiles.openfreemap.org`) | El estilo `positron` y lo que pide para pintar la zona visible del mapa | Al abrir un mapa y al moverlo | Los mismos dos ficheros |
+| Google Maps (`www.google.com/maps`) | Las coordenadas de un punto de inmersión | Solo si el usuario pulsa el enlace en la ficha del punto; lo abre el navegador o la app de Maps | `apps/android/app/dives/site-detail.tsx` |
+| Web de Sub (`sub.acienfuegos.com`) | La página de la política de privacidad | Solo si el usuario pulsa "Política de privacidad" en ajustes; la abre el navegador | `apps/android/src/lib/links.ts`, `apps/android/app/settings.tsx` |
+| Google Play (fase B, aún no existe) | Las consultas y compras del pro, a través de Google Play Billing | Al arrancar Sub, al volver a ella y al comprar o restaurar | Pendiente de la fase B |
+
 ## Paquete compartido
 
 `packages/shared/index.ts` reexporta cuatro módulos: `currencies.ts` (catálogo de monedas),
