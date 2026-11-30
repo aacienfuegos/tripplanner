@@ -5,6 +5,7 @@ import { useColorScheme } from "nativewind";
 import { createEquipmentService } from "@/db/dive-equipment";
 import DatePickerInput from "@/components/DatePickerInput";
 import { useT } from "@/contexts/I18nContext";
+import { useProGate } from "@/contexts/ProContext";
 
 interface Props {
   visible: boolean;
@@ -15,6 +16,7 @@ interface Props {
 
 export default function EquipmentServiceFormModal({ visible, equipmentId, onClose, onSaved }: Props) {
   const { t } = useT();
+  const { requirePro } = useProGate();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
   const [date, setDate] = useState("");
@@ -36,12 +38,14 @@ export default function EquipmentServiceFormModal({ visible, equipmentId, onClos
   function handleSave() {
     if (!date) { setError(t.equipmentServiceDate); return; }
     if (!description.trim()) { setError(t.equipmentServiceDescription); return; }
-    createEquipmentService(equipmentId, {
-      date, description: description.trim(),
-      cost: cost ? parseFloat(cost) : null,
-      notes: notes.trim() || null,
+    requirePro("equipment", () => {
+      createEquipmentService(equipmentId, {
+        date, description: description.trim(),
+        cost: cost ? parseFloat(cost) : null,
+        notes: notes.trim() || null,
+      });
+      onSaved();
     });
-    onSaved();
   }
 
   const inputClass = "border border-gray-300 dark:border-zinc-700 rounded-lg px-3 py-2.5 text-base text-gray-900 dark:text-white dark:bg-zinc-900";

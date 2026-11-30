@@ -6,7 +6,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
 import { listTrips, deleteTrip, countTrips, getTripSummary, lockedTripIds, Trip } from "@/db/trips";
-import { usePro, FREE_TRIP_LIMIT } from "@/contexts/ProContext";
+import { usePro } from "@/contexts/ProContext";
+import { canCreateTrip, FREE_TRIP_LIMIT } from "@/lib/pro-limits";
 import { useT } from "@/contexts/I18nContext";
 
 function formatDate(iso: string, lang: string): string {
@@ -129,8 +130,11 @@ export default function TripsListScreen() {
   }, [isPro]));
 
   function handleNew() {
-    if (!isPro && countTrips() >= FREE_TRIP_LIMIT) {
-      Alert.alert(t.freeLimitReached, t.freeLimitMsg(FREE_TRIP_LIMIT), [{ text: t.understood }]);
+    if (!canCreateTrip(isPro, countTrips())) {
+      Alert.alert(t.freeLimitReached, t.freeLimitMsg(FREE_TRIP_LIMIT), [
+        { text: t.understood, style: "cancel" },
+        { text: t.viewPro, onPress: () => router.push("/pro") },
+      ]);
       return;
     }
     router.push("/trips/new");
@@ -172,7 +176,7 @@ export default function TripsListScreen() {
         )}
       />
 
-      {!isPro && trips.length >= FREE_TRIP_LIMIT && (
+      {!canCreateTrip(isPro, trips.length) && (
         <View className="absolute bottom-24 left-4 right-4 p-3 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-900 rounded-xl">
           <Text className="text-xs text-amber-700 dark:text-amber-300 text-center">
             {t.freePlan} · {t.freePlanDesc} · {t.upgradeToPro}

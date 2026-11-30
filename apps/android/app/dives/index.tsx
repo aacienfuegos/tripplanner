@@ -9,6 +9,7 @@ import DiveLogFormModal from "@/components/forms/DiveLogFormModal";
 import DiveSitesMapModal from "@/components/DiveSitesMapModal";
 import SectionFAB from "@/components/SectionFAB";
 import { useT } from "@/contexts/I18nContext";
+import SettingsHeaderButton from "@/components/SettingsHeaderButton";
 
 const COLOR = "#0e7490";
 const COLOR_BG = "#0e749018";
@@ -52,9 +53,12 @@ export default function DiveLogsScreen() {
       <Tabs.Screen options={{
         title: t.diveLogsTab,
         headerRight: () => (
-          <TouchableOpacity onPress={() => setMapOpen(true)} className="mr-1 p-1" accessibilityLabel={t.viewDiveSitesMap}>
-            <Ionicons name="map-outline" size={22} color={COLOR} />
-          </TouchableOpacity>
+          <View className="flex-row items-center gap-2">
+            <TouchableOpacity onPress={() => setMapOpen(true)} className="p-1" accessibilityLabel={t.viewDiveSitesMap}>
+              <Ionicons name="map-outline" size={22} color={COLOR} />
+            </TouchableOpacity>
+            <SettingsHeaderButton />
+          </View>
         ),
       }} />
 

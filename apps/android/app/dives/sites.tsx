@@ -9,6 +9,7 @@ import DiveSiteFormModal from "@/components/forms/DiveSiteFormModal";
 import DiveSitesMapModal from "@/components/DiveSitesMapModal";
 import SectionFAB from "@/components/SectionFAB";
 import { useT } from "@/contexts/I18nContext";
+import SettingsHeaderButton from "@/components/SettingsHeaderButton";
 import { countryCodeToName } from "@tripplanner/shared";
 
 const COLOR = "#0e7490";
@@ -52,9 +53,12 @@ export default function DiveSitesScreen() {
       <Tabs.Screen options={{
         title: t.diveSitesTab,
         headerRight: () => (
-          <TouchableOpacity onPress={() => setMapOpen(true)} className="mr-1 p-1" accessibilityLabel={t.viewDiveSitesMap}>
-            <Ionicons name="map-outline" size={22} color={COLOR} />
-          </TouchableOpacity>
+          <View className="flex-row items-center gap-2">
+            <TouchableOpacity onPress={() => setMapOpen(true)} className="p-1" accessibilityLabel={t.viewDiveSitesMap}>
+              <Ionicons name="map-outline" size={22} color={COLOR} />
+            </TouchableOpacity>
+            <SettingsHeaderButton />
+          </View>
         ),
       }} />
 

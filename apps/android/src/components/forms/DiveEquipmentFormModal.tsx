@@ -10,6 +10,7 @@ import {
 } from "@/db/dive-equipment";
 import DatePickerInput from "@/components/DatePickerInput";
 import { useT } from "@/contexts/I18nContext";
+import { useProGate } from "@/contexts/ProContext";
 
 const CATEGORIES: EquipmentCategory[] = [
   "WETSUIT", "BCD", "REGULATOR", "COMPUTER", "FINS", "MASK", "TANK", "WEIGHT", "TORCH", "CAMERA", "OTHER",
@@ -26,6 +27,7 @@ interface Props {
 
 export default function DiveEquipmentFormModal({ visible, onClose, onSaved, onDelete, initialData }: Props) {
   const { t } = useT();
+  const { requirePro } = useProGate();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
   const [name, setName] = useState("");
@@ -83,9 +85,11 @@ export default function DiveEquipmentFormModal({ visible, onClose, onSaved, onDe
       service_interval_months: serviceIntervalMonths ? parseInt(serviceIntervalMonths, 10) : null,
       notes: notes.trim() || null,
     };
-    if (initialData) updateDiveEquipment(initialData.id, data);
-    else createDiveEquipment(data);
-    onSaved();
+    requirePro("equipment", () => {
+      if (initialData) updateDiveEquipment(initialData.id, data);
+      else createDiveEquipment(data);
+      onSaved();
+    });
   }
 
   const inputClass = "border border-gray-300 dark:border-zinc-700 rounded-lg px-3 py-2.5 text-base text-gray-900 dark:text-white dark:bg-zinc-900";
