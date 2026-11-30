@@ -162,11 +162,23 @@ los que se creen después) y los permisos marcados.
   (`apps/android/app/settings.tsx`, `apps/android/src/contexts/UnitsContext.tsx`).
 - No hay: cuenta ni autenticación; destinos como sección (no existe tabla, ver `docs/datos.md`);
   importación de Diving Log; vídeos de inmersión; panel de administración.
-- Límite gratuito: un viaje (`FREE_TRIP_LIMIT` en `apps/android/src/lib/pro-limits.ts`). Con más,
-  los viajes más antiguos quedan bloqueados para edición (`isTripLocked` en
-  `apps/android/src/db/trips.ts`, `apps/android/src/contexts/TripLockContext.tsx`). La compra de
-  Pro no existe todavía: `isPro` es un estado en memoria que solo se puede activar en desarrollo
-  (`apps/android/src/contexts/ProContext.tsx`, `apps/android/app/settings.tsx`).
+- Gratis y Pro en Sub (variante `dive-public`), decidido en un solo sitio,
+  `apps/android/src/lib/pro-limits.ts`:
+  - Gratis: el logbook completo (inmersiones con su perfil, sitios y zonas, certificaciones) y un
+    viaje (`FREE_TRIP_LIMIT`) con todas sus secciones, incluida la importación con IA.
+  - Pro: viajes ilimitados, equipo y su mantenimiento, estadísticas e importadores de logbooks de
+    otras apps (aún no hay ninguno; cuando lleguen, serán Pro).
+  - Sin Pro, lo que ya existe no se borra: los viajes que pasan del límite se ven y quedan
+    bloqueados para edición (`isTripLocked` en `apps/android/src/db/trips.ts`,
+    `apps/android/src/contexts/TripLockContext.tsx`); el equipo se ve y sigue en sus inmersiones,
+    pero no se crea, no se edita, no se borra ni se le añaden mantenimientos; las estadísticas no
+    se calculan ni se muestran. Cada bloqueo dice por qué y lleva "Ver Pro", que abre la pantalla
+    de Pro (`apps/android/app/pro.tsx`).
+  - La compra todavía no existe: la pantalla de Pro lista los beneficios y dice que estará
+    disponible cuando la app se publique en Google Play. En desarrollo, un interruptor de ajustes
+    simula el Pro (`apps/android/src/contexts/ProContext.tsx`, `apps/android/app/settings.tsx`).
+- La variante TripPlanner (`full`) tiene el Pro siempre activo, sin compra: ni "Actualizar a Pro"
+  ni pantalla de Pro.
 - Sync con la web: no existe aún; solo está el indicador `SYNC_ENABLED` resuelto en
   `apps/android/app.config.ts` (`CLAUDE.md`, sección "Variantes de build").
 

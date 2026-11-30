@@ -1,40 +1,66 @@
 /**
- * ProContext — gestiona si el usuario tiene la versión Pro (sin límite de viajes).
+ * ProContext — si el usuario tiene Pro. Qué da Pro está en src/lib/pro-limits.ts.
  *
- * En producción, isPro se leerá del estado de compra de Google Play Billing.
- * Por ahora es un flag local en memoria para poder desarrollar y probar sin
- * necesidad de una cuenta de Play Store.
- *
- * Para integrar Google Play Billing en el futuro:
- *   1. Instalar expo-in-app-purchases (o react-native-iap)
- *   2. Reemplazar el useState por la verificación del estado de la compra
- *   3. El resto de la app (ProGate, TripsListScreen) no necesita cambios
+ * La variante full (TripPlanner) tiene Pro siempre, sin compra. En Sub
+ * (dive-public) aún no hay compra: fuera de desarrollo es gratis.
+ * En desarrollo, el interruptor de ajustes (setIsPro) cambia el valor en
+ * las dos variantes para poder probar los bloqueos.
  */
 import React, { createContext, useContext, useState } from "react";
-import { FREE_TRIP_LIMIT } from "@/lib/pro-limits";
+import { Alert } from "react-native";
+import { useRouter } from "expo-router";
+import Constants from "expo-constants";
+import { canEditEquipment } from "@/lib/pro-limits";
+import { useT } from "@/contexts/I18nContext";
 
-export { FREE_TRIP_LIMIT };
+export const PRO_ALWAYS_ON = Constants.expoConfig?.extra?.appVariant === "full";
 
 interface ProContextValue {
   isPro: boolean;
-  setIsPro: (value: boolean) => void; // solo en dev/settings
+  setIsPro?: (value: boolean) => void;
 }
 
 const ProContext = createContext<ProContextValue | null>(null);
 
 export function ProProvider({ children }: { children: React.ReactNode }) {
-  // TODO: reemplazar con verificación de Google Play Billing
-  const [isPro, setIsPro] = useState(false);
+  const [devPro, setDevPro] = useState(PRO_ALWAYS_ON);
+  const value: ProContextValue = __DEV__
+    ? { isPro: devPro, setIsPro: setDevPro }
+    : { isPro: PRO_ALWAYS_ON };
 
-  return (
-    <ProContext.Provider value={{ isPro, setIsPro }}>
-      {children}
-    </ProContext.Provider>
-  );
+  return <ProContext.Provider value={value}>{children}</ProContext.Provider>;
 }
 
 export function usePro(): ProContextValue {
   const ctx = useContext(ProContext);
   if (!ctx) throw new Error("usePro must be used within ProProvider");
   return ctx;
+}
+
+type GatedFeature = "equipment";
+
+const GATES: Record<GatedFeature, (isPro: boolean) => boolean> = {
+  equipment: canEditEquipment,
+};
+
+export function useProGate() {
+  const { isPro } = usePro();
+  const { t } = useT();
+  const router = useRouter();
+
+  function requirePro(feature: GatedFeature, action: () => void) {
+    if (GATES[feature](isPro)) {
+      action();
+      return;
+    }
+    const messages: Record<GatedFeature, { title: string; msg: string }> = {
+      equipment: { title: t.proFeatureTitle(t.diveEquipmentTab), msg: t.proEquipmentMsg },
+    };
+    Alert.alert(messages[feature].title, messages[feature].msg, [
+      { text: t.cancel, style: "cancel" },
+      { text: t.viewPro, onPress: () => router.push("/pro") },
+    ]);
+  }
+
+  return { requirePro };
 }

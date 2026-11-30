@@ -8,6 +8,8 @@ import { isServiceDue } from "@/lib/equipment-service";
 import DiveEquipmentFormModal from "@/components/forms/DiveEquipmentFormModal";
 import SectionFAB from "@/components/SectionFAB";
 import { useT } from "@/contexts/I18nContext";
+import { usePro, useProGate } from "@/contexts/ProContext";
+import { canEditEquipment } from "@/lib/pro-limits";
 
 const COLOR = "#0e7490";
 const COLOR_BG = "#0e749018";
@@ -15,6 +17,8 @@ const COLOR_BG = "#0e749018";
 export default function DiveEquipmentScreen() {
   const router = useRouter();
   const { t } = useT();
+  const { isPro } = usePro();
+  const { requirePro } = useProGate();
   const [items, setItems] = useState<DiveEquipment[]>([]);
   const [tab, setTab] = useState<"gear" | "wishlist">("gear");
   const [formOpen, setFormOpen] = useState(false);
@@ -41,6 +45,13 @@ export default function DiveEquipmentScreen() {
   return (
     <SafeAreaView className="flex-1 bg-zinc-50 dark:bg-zinc-950" edges={["bottom"]}>
       <Tabs.Screen options={{ title: t.diveEquipmentTab }} />
+
+      {!canEditEquipment(isPro) && (
+        <View className="flex-row items-center gap-2 px-4 py-2 bg-amber-50 dark:bg-amber-950 border-b border-amber-200 dark:border-amber-900">
+          <Ionicons name="lock-closed" size={14} color="#b45309" />
+          <Text className="text-xs font-medium text-amber-700 dark:text-amber-400 flex-1">{t.equipmentReadOnlyBanner}</Text>
+        </View>
+      )}
 
       <View className="flex-row px-4 pt-3 gap-2">
         {(["gear", "wishlist"] as const).map((key) => (
@@ -76,8 +87,8 @@ export default function DiveEquipmentScreen() {
             <TouchableOpacity
               onPress={() => router.push(`/dives/equipment-detail?id=${item.id}`)}
               onLongPress={() => Alert.alert(item.name, undefined, [
-                { text: t.edit, onPress: () => openEdit(item) },
-                { text: t.delete, style: "destructive", onPress: () => { deleteDiveEquipment(item.id); refresh(); } },
+                { text: t.edit, onPress: () => requirePro("equipment", () => openEdit(item)) },
+                { text: t.delete, style: "destructive", onPress: () => requirePro("equipment", () => { deleteDiveEquipment(item.id); refresh(); }) },
                 { text: t.cancel, style: "cancel" },
               ])}
               className="bg-white dark:bg-zinc-900 rounded-2xl mb-3 overflow-hidden shadow-sm"
@@ -111,14 +122,14 @@ export default function DiveEquipmentScreen() {
         }}
       />
 
-      <SectionFAB onPress={openAdd} color={COLOR} />
+      <SectionFAB onPress={() => requirePro("equipment", openAdd)} color={COLOR} locked={!canEditEquipment(isPro)} />
 
       <DiveEquipmentFormModal
         visible={formOpen}
         initialData={editingItem}
         onClose={closeForm}
         onSaved={() => { closeForm(); refresh(); }}
-        onDelete={editingItem ? () => { deleteDiveEquipment(editingItem.id); closeForm(); refresh(); } : undefined}
+        onDelete={editingItem ? () => requirePro("equipment", () => { deleteDiveEquipment(editingItem.id); closeForm(); refresh(); }) : undefined}
       />
     </SafeAreaView>
   );

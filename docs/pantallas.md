@@ -121,14 +121,19 @@ Las rutas de OAuth y `/api/mcp` responden 503 si `AUTH_URL` no es una URL `https
   (`apps/android/app/index.tsx`).
 - El título de la cabecera de viajes y de buceo es un selector de módulo que cambia entre los dos
   con `router.replace` (`apps/android/src/components/ModuleSwitcherHeader.tsx`).
-- Ajustes (`settings.tsx`) solo tiene acceso desde el icono de la cabecera de la lista de viajes
-  (`apps/android/app/trips/_layout.tsx`); desde el módulo de buceo hay que cambiar antes a viajes.
+- Ajustes (`settings.tsx`) se abre desde el icono de engranaje de la cabecera de la lista de
+  viajes y de las pestañas de buceo (`apps/android/src/components/SettingsHeaderButton.tsx`). En
+  "Registro" y "Puntos" va junto al icono del mapa.
+- `/pro` (`apps/android/app/pro.tsx`) es un modal del navegador raíz (`apps/android/app/_layout.tsx`):
+  lista lo que da Pro (de `PRO_FEATURES`, `apps/android/src/lib/pro-limits.ts`) y, mientras no hay
+  compra, el aviso de que llegará con la publicación en Google Play. Se abre desde "Actualizar a
+  Pro" de ajustes y desde "Ver Pro" de cada bloqueo. En la variante `full` redirige a `/`.
 
 ### Viajes
 
 | Ruta | Fichero | Qué hace |
 |---|---|---|
-| `/trips` | `trips/index.tsx` | Lista de viajes; crear (bloqueado por el límite gratuito); borrar con alerta de confirmación |
+| `/trips` | `trips/index.tsx` | Lista de viajes; crear (bloqueado por el límite gratuito, con "Ver Pro" en la alerta); borrar con alerta de confirmación |
 | `/trips/new` | `trips/new.tsx` | Crear viaje, presentado como modal |
 | `/trips/[id]` | `trips/[id]/index.tsx` | Pestaña "Inicio" (resumen del viaje); botones a mapa y edición |
 | `/trips/[id]/flights`, `accommodations`, `activities` | `trips/[id]/*.tsx` | Pestañas inferiores del viaje |
@@ -139,7 +144,7 @@ Las rutas de OAuth y `/api/mcp` responden 503 si `AUTH_URL` no es una URL `https
 Las pestañas se definen en `apps/android/app/trips/[id]/_layout.tsx`: "Inicio", "Vuelos",
 "Alojam.", "Actividades" y "Más". `more.tsx` no se pinta nunca: el botón abre una hoja modal con
 las secciones restantes. Si el viaje está bloqueado por el límite gratuito, se muestra una franja
-de aviso y las acciones de edición abren una alerta
+de aviso y las acciones de edición abren una alerta con "Entendido" y "Ver Pro"
 (`apps/android/src/contexts/TripLockContext.tsx`).
 
 En cada sección: botón flotante de alta (`apps/android/src/components/SectionFAB.tsx`), iconos de
@@ -175,11 +180,24 @@ Pestañas inferiores en `apps/android/app/dives/_layout.tsx`: "Registro" (`dives
 `site-detail.tsx` y `equipment-detail.tsx` son rutas ocultas de ese mismo navegador y reciben el
 `id` por parámetro de consulta (`?id=`).
 
+Sin Pro (`apps/android/src/lib/pro-limits.ts`):
+
+- Equipo: la lista y la ficha se ven, con la franja ámbar "Solo lectura: el equipo es Pro" en la
+  pestaña y el botón flotante con candado. El botón flotante, "Editar" y "Eliminar" de la
+  pulsación larga, el lápiz de la ficha, "Añadir revisión" y el borrado de una revisión abren la
+  alerta "Equipo: función Pro" con "Cancelar" y "Ver Pro" (`useProGate` en
+  `apps/android/src/contexts/ProContext.tsx`). Elegir equipo en el formulario de una inmersión no
+  cambia.
+- Estadísticas: en lugar de los datos, un candado, "Las estadísticas son Pro", el motivo y el botón
+  "Ver Pro". No se calculan.
+
 ### Ajustes
 
-`settings.tsx`: plan gratuito o Pro con botón "Actualizar a Pro" (aviso de próximamente),
-apariencia, idioma, sistema de unidades (métrico o imperial, para el peso de las maletas),
-interruptor para simular Pro solo en desarrollo e información de versión.
+`settings.tsx`: plan gratuito o Pro ("<nombre de la app> Pro") con botón "Actualizar a Pro", que
+abre `/pro`; apariencia, idioma, sistema de unidades (métrico o imperial, para el peso de las
+maletas), interruptor para simular Pro solo en desarrollo e información: versión (de
+`app.config.ts`) y "Política de privacidad", que abre en el navegador la página en español o en
+inglés según el idioma de la app (`apps/android/src/lib/links.ts`).
 
 ### Estados
 
@@ -192,7 +210,8 @@ interruptor para simular Pro solo en desarrollo e información de versión.
 
 - La web tiene destinos, vídeos de inmersión, importación de Diving Log, perfil, administración y
   pantallas de autenticación; Android no.
-- Android tiene ajustes con plan gratuito o Pro y bloqueo de viajes; la web no tiene límites.
+- Android tiene ajustes con plan gratuito o Pro y bloqueo de viajes, equipo y estadísticas; la web
+  no tiene límites.
 - Android permite borrar un viaje desde la lista; la web no tiene esa acción en la interfaz.
 - Navegación del viaje: en la web, cuatro secciones más un desplegable "Más" en la cabecera; en
   Android, pestañas inferiores con un resumen ("Inicio") y una hoja "Más". El mapa está en "Más" en la web y en
