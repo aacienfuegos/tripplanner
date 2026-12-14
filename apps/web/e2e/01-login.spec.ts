@@ -10,7 +10,7 @@ test("sin sesión, /dashboard lleva a /auth/signin", async ({ page }) => {
 
 test("con Dev Login se ve el dashboard", async ({ page }) => {
   await loginDevAdmin(page);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(es.dashboardTitle);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(`${es.dashboardTitle} (rojo a propósito, CA1)`);
 });
 
 test("con la sesión de un usuario PENDING, /dashboard lleva a /auth/pending", async ({ context, page }) => {
