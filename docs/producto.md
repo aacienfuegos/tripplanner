@@ -185,6 +185,14 @@ los que se creen después) y los permisos marcados.
     (`apps/android/src/contexts/ProContext.tsx`, `apps/android/app/settings.tsx`).
 - La variante TripPlanner (`full`) tiene el Pro siempre activo, sin compra: ni "Actualizar a Pro",
   ni "Restaurar compras", ni pantalla de Pro.
+- Copia de seguridad con contraseña, en las dos variantes y gratis: desde ajustes se exporta un
+  fichero con todos los datos del móvil (viajes con todas sus secciones, inmersiones con su perfil,
+  sitios, zonas, equipo con sus mantenimientos, certificaciones y las preferencias) cifrado con una
+  contraseña que el usuario elige y que no se puede recuperar. Se guarda en una carpeta o se manda
+  con la hoja de compartir (Drive, correo) y se importa en otro móvil, donde sustituye todos sus
+  datos. Una copia de una versión anterior de la app se importa; una de una versión más nueva, no.
+  La copia automática de Android sigue desactivada (`allowBackup: false`); esta es la única forma de
+  llevarse los datos (`apps/android/src/backup/`, formato en `docs/datos.md`).
 - Sync con la web: no existe aún; solo está el indicador `SYNC_ENABLED` resuelto en
   `apps/android/app.config.ts` (`CLAUDE.md`, sección "Variantes de build").
 

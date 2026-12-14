@@ -203,9 +203,28 @@ activo", "No hay compras de Pro en esta cuenta de Google", el aviso de pago pend
 no se ha podido conectar con Play); con una compra pendiente, el aviso de pago pendiente. Con Pro,
 "<nombre de la app> Pro · Activo" y, si es una suscripción, "Gestionar suscripción", que abre su
 página en Google Play. En la variante `full`, solo "TripPlanner Pro · Activo". Después, apariencia, idioma, sistema de unidades (métrico o imperial, para el peso de las
-maletas), interruptor para simular Pro solo en desarrollo e información: versión (de
+maletas), la tarjeta "Copia de seguridad", interruptor para simular Pro solo en desarrollo e información: versión (de
 `app.config.ts`) y "Política de privacidad", que abre en el navegador la página en español o en
 inglés según el idioma de la app (`apps/android/src/lib/links.ts`).
+
+Tarjeta "Copia de seguridad", en las dos variantes (`apps/android/src/backup/`,
+`apps/android/src/components/forms/BackupPasswordModal.tsx`):
+
+- "Exportar copia": modal en hoja con la contraseña dos veces (mínimo 8 caracteres, iguales), el
+  aviso "Sin esta contraseña la copia no se puede abrir. No hay forma de recuperarla." y "Crear
+  copia". Mientras cifra, solo un indicador con "Creando la copia…", sin botones. Al terminar, una
+  alerta "Copia creada" con "Guardar en una carpeta" (selector de carpetas del sistema) y
+  "Compartir (Drive, correo…)" (hoja de compartir de Android). El fichero se llama
+  `sub-copia-AAAA-MM-DD.tpcopia`, o `tripplanner-copia-…` en la variante `full`. Si algo falla, "No
+  se ha podido crear la copia".
+- "Importar copia": selector de ficheros del sistema y después el modal con la contraseña, el
+  aviso "Se sustituirán todos los datos de este móvil por los de la copia." e "Importar" en rojo.
+  Mientras importa, "Importando…". Al terminar, vuelve al inicio con tema, idioma y unidades de la
+  copia y dice "Copia importada".
+- Errores de importación, sin tocar los datos del móvil: "La contraseña no es correcta" (el modal
+  sigue abierto para repetirla), "El fichero está dañado", "Este fichero no es una copia de Sub ni
+  de TripPlanner" y "La copia es de una versión más nueva de la app. Actualiza la app e inténtalo
+  de nuevo.".
 
 ### Estados
 

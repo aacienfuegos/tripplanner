@@ -98,15 +98,23 @@ cliente, ver `CLAUDE.md`.
 
 - Fichero `tripplanner.db` abierto con `expo-sqlite` en `apps/android/src/db/database.ts`, con
   `journal_mode = WAL` y `foreign_keys = ON`.
-- Versión actual del esquema: **9** (`PRAGMA user_version`, última migración del mismo fichero).
-  Las migraciones se encadenan por versión y una publicada no se edita (`CLAUDE.md`, "Base de
-  datos SQLite").
+- Versión actual del esquema: **9** (`PRAGMA user_version` y `CURRENT_SCHEMA_VERSION`, última
+  migración del mismo fichero). Las migraciones se encadenan por versión y una publicada no se
+  edita (`CLAUDE.md`, "Base de datos SQLite"). Las aplica `migrate(database)` a la base de la app al
+  arrancar y **también a la base de una copia de seguridad** antes de importarla, que puede venir
+  de cualquier versión anterior: una migración nueva tiene que funcionar sobre las dos (ver "Copia
+  de seguridad").
 - Columnas en snake_case y tipos TypeScript con los mismos nombres (`CLAUDE.md`). Identificadores
   enteros autoincrementales.
 - Sin cuenta ni servidor: todo vive en el dispositivo. Algunos campos sensibles (documentos,
   referencias de reserva, notas) van cifrados con una clave guardada en el Keystore
   (`apps/android/src/crypto/fieldEncryption.ts`, usado por `flights.ts`, `accommodations.ts`,
-  `activities.ts`, `documents.ts` e `import.ts` de `apps/android/src/db/`).
+  `activities.ts`, `documents.ts` e `import.ts` de `apps/android/src/db/`). Las columnas cifradas
+  están listadas en `ENCRYPTED_COLUMNS` (`apps/android/src/crypto/encryptedColumns.ts`): hoy
+  `booking_ref`, `confirmation_url` y `notes` de `flights`, `accommodations` y `activities`, y
+  `name` y `notes` de `documents`. **Una columna cifrada nueva se añade a esa lista**: la copia de
+  seguridad la usa para descifrar al exportar y volver a cifrar al importar, y la que falte viaja
+  cifrada con la clave del otro móvil, que no se puede leer.
 - Preferencias (tema, idioma y sistema de unidades) en AsyncStorage, no en SQLite
   (`apps/android/src/contexts/ThemeContext.tsx`, `apps/android/src/contexts/I18nContext.tsx`,
   `apps/android/src/contexts/UnitsContext.tsx`). El sistema de unidades es métrico si no hay nada
@@ -122,6 +130,38 @@ cliente, ver `CLAUDE.md`.
   `requireSuitcaseInTrip` antes de cada escritura que recibe una maleta, y toda escritura en bloque
   filtra por `trip_id` (`apps/android/src/db/packing.ts`, `apps/android/src/db/suitcases.ts`). El
   peso se guarda en gramos enteros (`weight_grams`), como en la web.
+
+### Copia de seguridad (Android)
+
+Fichero `.tpcopia` que el usuario exporta desde ajustes y se lleva a otro móvil
+(`apps/android/src/backup/`). Lleva la base entera y las tres preferencias, cifradas con una
+contraseña que no se guarda en ningún sitio.
+
+- **Cabecera** en claro, 56 bytes (`format.ts`): `TPCOPIA` en ASCII, versión de formato (1), id de
+  KDF (1 = scrypt), `log2 N`, `r` y `p`, sal de 16 bytes, comprobación de la contraseña de 16 bytes
+  y nonce de 12 bytes. Al leerla solo se acepta scrypt con `log2 N` de 15 a 18, `r` = 8 y `p` de 1
+  a 4; fuera de eso, "no es una copia" antes de derivar nada. Hoy se escribe con N = 2^16, r = 8 y
+  p = 2; como van en la cabecera, se pueden subir sin romper las copias viejas.
+- **Clave**: scrypt (`@noble/hashes`) de la contraseña con la sal, 64 bytes. Los 32 primeros son la
+  clave AES; con los 32 siguientes se calcula la comprobación, `HMAC-SHA256(clave2,
+  "tpcopia-check")` truncado a 16 bytes, que distingue una contraseña incorrecta de un fichero
+  dañado.
+- **Contenido**, detrás de la cabecera: AES-256-GCM (`expo-crypto`) con la cabecera entera como
+  datos adicionales autenticados y la etiqueta de 16 bytes al final. Descifrado es un JSON
+  validado con Zod (`backupContentSchema`): `{ app: "tripplanner", format: 1, schemaVersion,
+  appVariant, createdAt, prefs: { theme, language, unitSystem }, db }`, con `db` la base SQLite
+  serializada en base64.
+- **La base va con los campos cifrados en claro** (los de `ENCRYPTED_COLUMNS`), para que el móvil
+  que la importa los cifre con su propia clave del Keystore, y pasada por `VACUUM` para que no
+  lleve en las páginas libres filas ya borradas.
+- **Tope**: `MAX_BACKUP_BYTES`, 64 MiB, comprobado con el tamaño del fichero antes de leerlo.
+- **Importación** (`import.ts`), sin tocar la base de la app hasta el último paso: cabecera,
+  contraseña, GCM, Zod, `schemaVersion` no mayor que `CURRENT_SCHEMA_VERSION`, base en memoria con
+  `integrity_check` y `user_version` igual a `schemaVersion`, `migrate`, el esquema
+  (`sqlite_master`) igual al de la app, `foreign_key_check` vacío, los campos de
+  `ENCRYPTED_COLUMNS` cifrados otra vez y comprobados, `VACUUM` y, por fin,
+  `backupDatabaseAsync` sobre la base de la app. Una copia de una versión anterior queda en la
+  versión actual; una de una versión más nueva se rechaza.
 
 Correspondencia de tablas con los modelos web:
 

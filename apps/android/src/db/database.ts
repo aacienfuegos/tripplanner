@@ -3,16 +3,23 @@ import { countryNameToCode } from "@tripplanner/shared";
 
 export const db = SQLite.openDatabaseSync("tripplanner.db");
 
+export const CURRENT_SCHEMA_VERSION = 9;
+
 export function initDatabase(): void {
   db.execSync("PRAGMA journal_mode = WAL");
   db.execSync("PRAGMA foreign_keys = ON");
+  migrate(db);
+}
 
-  const { user_version } = db.getFirstSync<{ user_version: number }>(
+// También se aplica a la base de una copia de seguridad antes de importarla
+// (src/backup/import.ts): una migración nueva tiene que valer para las dos.
+export function migrate(database: SQLite.SQLiteDatabase): void {
+  const { user_version } = database.getFirstSync<{ user_version: number }>(
     "PRAGMA user_version"
   )!;
 
   if (user_version < 1) {
-    db.execSync(`
+    database.execSync(`
       CREATE TABLE IF NOT EXISTS trips (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         name        TEXT    NOT NULL,
@@ -116,7 +123,7 @@ export function initDatabase(): void {
   }
 
   if (user_version < 2) {
-    db.execSync(`
+    database.execSync(`
       CREATE TABLE IF NOT EXISTS tasks (
         id         INTEGER PRIMARY KEY AUTOINCREMENT,
         trip_id    INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
@@ -133,7 +140,7 @@ export function initDatabase(): void {
   }
 
   if (user_version < 3) {
-    db.execSync(`
+    database.execSync(`
       CREATE TABLE IF NOT EXISTS dive_areas (
         id         INTEGER PRIMARY KEY AUTOINCREMENT,
         name       TEXT    NOT NULL,
@@ -241,7 +248,7 @@ export function initDatabase(): void {
   }
 
   if (user_version < 4) {
-    db.execSync(`
+    database.execSync(`
       ALTER TABLE dive_logs ADD COLUMN current TEXT;
       ALTER TABLE dive_logs ADD COLUMN visibility_horizontal REAL;
       ALTER TABLE dive_logs ADD COLUMN divemaster TEXT;
@@ -269,7 +276,7 @@ export function initDatabase(): void {
   }
 
   if (user_version < 5) {
-    db.execSync(`
+    database.execSync(`
       ALTER TABLE accommodations ADD COLUMN latitude REAL;
       ALTER TABLE accommodations ADD COLUMN longitude REAL;
       ALTER TABLE activities ADD COLUMN latitude REAL;
@@ -284,7 +291,7 @@ export function initDatabase(): void {
   }
 
   if (user_version < 6) {
-    db.execSync(`
+    database.execSync(`
       ALTER TABLE dive_log_profile_samples ADD COLUMN ndl_minutes INTEGER;
 
       PRAGMA user_version = 6;
@@ -296,24 +303,24 @@ export function initDatabase(): void {
     // traducen los valores ya guardados en vez de perderlos. No es una
     // ALTER de columna: sigue siendo TEXT, solo cambia lo que contiene.
     for (const table of ["dive_areas", "dive_sites"] as const) {
-      const rows = db.getAllSync<{ id: number; country: string | null }>(
+      const rows = database.getAllSync<{ id: number; country: string | null }>(
         `SELECT id, country FROM ${table} WHERE country IS NOT NULL`
       );
       for (const row of rows) {
         const code = countryNameToCode(row.country!);
         if (code && code !== row.country) {
-          db.runSync(`UPDATE ${table} SET country = ? WHERE id = ?`, [code, row.id]);
+          database.runSync(`UPDATE ${table} SET country = ? WHERE id = ?`, [code, row.id]);
         }
       }
     }
 
-    db.execSync("PRAGMA user_version = 7");
+    database.execSync("PRAGMA user_version = 7");
   }
 
   if (user_version < 8) {
     // Paridad con la web (#263): profundidad máxima y tipo de agua del
     // punto de inmersión, ver #274.
-    db.execSync(`
+    database.execSync(`
       ALTER TABLE dive_sites ADD COLUMN max_depth REAL;
       ALTER TABLE dive_sites ADD COLUMN water_type TEXT;
 
@@ -325,7 +332,7 @@ export function initDatabase(): void {
     // Maletas del equipaje (plan de CIE-1353). Los objetos que ya había quedan
     // con suitcase_id a NULL ("Sin maleta") y su marca de metido intacta.
     // SQLite admite ADD COLUMN con REFERENCES porque el valor por defecto es NULL.
-    db.execSync(`
+    database.execSync(`
       CREATE TABLE IF NOT EXISTS suitcases (
         id           INTEGER PRIMARY KEY AUTOINCREMENT,
         trip_id      INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,

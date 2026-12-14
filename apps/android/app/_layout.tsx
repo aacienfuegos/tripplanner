@@ -18,6 +18,7 @@ import { I18nProvider } from "@/contexts/I18nContext";
 import { UnitsProvider } from "@/contexts/UnitsContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { initDatabase } from "@/db/database";
+import { clearShareTemp } from "@/backup/export";
 
 function AppRoot() {
   const { colorScheme } = useColorScheme();
@@ -25,6 +26,7 @@ function AppRoot() {
 
   useEffect(() => {
     initDatabase();
+    clearShareTemp();
     // Dataset rico reseedado en cada arranque en dev — mismo enfoque que la
     // web en staging (seed en cada boot), para tener siempre datos
     // realistas con los que probar sin depender de rellenar formularios.
