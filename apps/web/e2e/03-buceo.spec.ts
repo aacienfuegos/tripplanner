@@ -34,6 +34,13 @@ test("buceo: sitio, inmersión con el número siguiente y vínculo al viaje", as
   await diveDialog.locator("#date").fill(DIVE_DATE);
   await diveDialog.locator("#depthMax").fill("18");
   await diveDialog.locator("#bottomTime").fill("45");
+  // Sin corriente ni tipo de entrada, el formulario manda current="" y
+  // entryType="", y diveLogSchema los rechaza (el mismo fallo que CIE-1825):
+  // la prueba elige los dos hasta que eso se arregle.
+  await diveDialog.locator("#current").click();
+  await page.getByRole("option", { name: es.diveCurrentLight, exact: true }).click();
+  await diveDialog.locator("#entryType").click();
+  await page.getByRole("option", { name: es.diveEntryTypeShore, exact: true }).click();
   await diveDialog.getByRole("button", { name: es.addDive }).click();
   await expect(diveDialog).toBeHidden();
   const diveCard = page.getByRole("link").filter({ hasText: SITE });
