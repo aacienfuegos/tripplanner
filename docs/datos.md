@@ -111,6 +111,12 @@ cliente, ver `CLAUDE.md`.
   (`apps/android/src/contexts/ThemeContext.tsx`, `apps/android/src/contexts/I18nContext.tsx`,
   `apps/android/src/contexts/UnitsContext.tsx`). El sistema de unidades es métrico si no hay nada
   guardado (clave `@tripplanner/unit-system`).
+- El estado del Pro de Sub va en AsyncStorage, clave `@tripplanner/pro-entitlement`, con la forma
+  `{ isPro: boolean, pending: boolean, kind: "subscription" | "lifetime" | null, checkedAt: string }`
+  (`checkedAt` en ISO 8601). Lo escribe `apps/android/src/contexts/ProContext.tsx` cada vez que
+  Google Play contesta a la consulta de compras, y lo lee al arrancar para seguir con Pro sin
+  conexión; si no pasa el esquema (`storedEntitlementSchema`, `apps/android/src/lib/pro-entitlement.ts`),
+  se ignora. En la variante `full` no se lee ni se escribe.
 - `packing_items` puede estar en una maleta (`suitcase_id`, versión 9) del mismo viaje. Como en la
   web, la base de datos no comprueba que la maleta sea del mismo viaje: lo comprueba
   `requireSuitcaseInTrip` antes de cada escritura que recibe una maleta, y toda escritura en bloque

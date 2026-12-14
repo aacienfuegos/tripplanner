@@ -174,11 +174,17 @@ los que se creen después) y los permisos marcados.
     pero no se crea, no se edita, no se borra ni se le añaden mantenimientos; las estadísticas no
     se calculan ni se muestran. Cada bloqueo dice por qué y lleva "Ver Pro", que abre la pantalla
     de Pro (`apps/android/app/pro.tsx`).
-  - La compra todavía no existe: la pantalla de Pro lista los beneficios y dice que estará
-    disponible cuando la app se publique en Google Play. En desarrollo, un interruptor de ajustes
-    simula el Pro (`apps/android/src/contexts/ProContext.tsx`, `apps/android/app/settings.tsx`).
-- La variante TripPlanner (`full`) tiene el Pro siempre activo, sin compra: ni "Actualizar a Pro"
-  ni pantalla de Pro.
+  - Pro se compra con Google Play (`expo-iap`): suscripción mensual o anual (`sub_pro`, planes
+    base `mensual` y `anual`) o pago único (`sub_pro_vitalicio`), con el precio y la moneda que
+    devuelve Play (`apps/android/src/lib/pro-products.ts`, `apps/android/app/pro.tsx`). Una compra
+    pendiente no da Pro hasta que se paga. "Restaurar compras" recupera el Pro en otro móvil o tras
+    reinstalar, con la misma cuenta de Google. Si se reembolsa el pago único o caduca la
+    suscripción, en la siguiente consulta a Play se pierde el Pro sin borrar nada. Un código
+    promocional del pago único da el Pro para siempre. La comprobación es solo en el móvil (ver
+    `docs/tecnico.md`). En desarrollo, un interruptor de ajustes fuerza el Pro
+    (`apps/android/src/contexts/ProContext.tsx`, `apps/android/app/settings.tsx`).
+- La variante TripPlanner (`full`) tiene el Pro siempre activo, sin compra: ni "Actualizar a Pro",
+  ni "Restaurar compras", ni pantalla de Pro.
 - Sync con la web: no existe aún; solo está el indicador `SYNC_ENABLED` resuelto en
   `apps/android/app.config.ts` (`CLAUDE.md`, sección "Variantes de build").
 
