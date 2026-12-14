@@ -56,6 +56,15 @@ recoge solo lo que no está allí y sale del código.
   de conexión deja el guardado. Las compras pagadas que Play aún no tiene confirmadas se confirman
   (`finishTransaction`) en cada consulta, porque Play reembolsa sola a los tres días la que no se
   confirma.
+- **Formato de la copia de seguridad de Android.** Fichero `.tpcopia` cifrado con la contraseña del
+  usuario (AES-256-GCM, clave por scrypt de `@noble/hashes`), con un tope de 64 MiB
+  (`MAX_BACKUP_BYTES`) que se comprueba antes de leerlo; formato en `docs/datos.md`, "Copia de
+  seguridad". No hace ninguna llamada de red: se guarda en una carpeta del selector del sistema
+  (`expo-file-system`) o se pasa a la hoja de compartir de Android (`expo-sharing`), cuyo temporal
+  se escribe ya cifrado en la caché y se borra al cerrarse la hoja o en el siguiente arranque. El
+  scrypt corre en JavaScript (Hermes, sin JIT); cuánto tarda en un móvil real está sin medir.
+  Dependencias de Android que añade: `@noble/hashes` 2.x (sin dependencias ni código nativo),
+  `expo-file-system` (ya venía con `expo`; pasa a directa) y `expo-sharing`.
 
 ## Capa de servicio
 
@@ -213,6 +222,11 @@ formulario de seguridad de datos de Google Play y la política de privacidad. Se
 | Google Maps (`www.google.com/maps`) | Las coordenadas de un punto de inmersión | Solo si el usuario pulsa el enlace en la ficha del punto; lo abre el navegador o la app de Maps | `apps/android/app/dives/site-detail.tsx` |
 | Web de Sub (`sub.acienfuegos.com`) | La página de la política de privacidad | Solo si el usuario pulsa "Política de privacidad" en ajustes; la abre el navegador | `apps/android/src/lib/links.ts`, `apps/android/app/settings.tsx` |
 | Google Play (Google Play Billing, a través de la app de Play Store del móvil) | La consulta de las compras de Pro de la cuenta de Google del móvil, la de los productos y sus precios, la compra, su confirmación y la apertura de la página de la suscripción. Solo en Sub | Al arrancar Sub, al volver a ella, al abrir `/pro`, al comprar o restaurar y al pulsar "Gestionar suscripción" | `apps/android/src/contexts/ProContext.tsx` |
+
+La copia de seguridad (`apps/android/src/backup/`) no es un destino de red: el fichero, cifrado con
+la contraseña del usuario, sale del móvil solo si el usuario lo guarda en una carpeta o lo pasa a
+otra app con la hoja de compartir de Android, y lo que haga esa app (Drive, el correo) ya no es de
+Sub.
 
 ## Paquete compartido
 
