@@ -197,6 +197,46 @@ describe("dives.ts — userId scoping on update/delete", () => {
   });
 });
 
+// The dive form's <Select>s send current="" and entryType="" when left unset.
+describe("createDiveLog / updateDiveLog — current and entry type left empty", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    userFindUnique.mockResolvedValue({ status: "APPROVED" });
+    diveLogFindMany.mockResolvedValue([]);
+    diveEquipmentFindMany.mockResolvedValue([]);
+  });
+
+  function formDataWithEmptySelects() {
+    const formData = validDiveFormData();
+    formData.set("current", "");
+    formData.set("entryType", "");
+    return formData;
+  }
+
+  it("createDiveLog saves current and entryType as null", async () => {
+    const { createDiveLog } = await import("@/actions/dives");
+
+    await createDiveLog(formDataWithEmptySelects());
+
+    expect(diveLogCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ current: null, entryType: null }) }),
+    );
+  });
+
+  it("updateDiveLog saves current and entryType as null", async () => {
+    const { updateDiveLog } = await import("@/actions/dives");
+
+    await updateDiveLog("dive-123", formDataWithEmptySelects());
+
+    expect(diveLogUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "dive-123", userId: "user-attacker" },
+        data: expect.objectContaining({ current: null, entryType: null }),
+      }),
+    );
+  });
+});
+
 describe("linkDiveToTrip — dive and trip ownership", () => {
   beforeEach(() => {
     vi.clearAllMocks();

@@ -5,13 +5,14 @@ import { CURRENCIES, ISO_3166_ALPHA2_CODES, MAX_WEIGHT_GRAMS, SUITCASE_TYPES } f
 // mostrar se resuelve por locale en el momento del render (ver #264).
 export const countryCodeSchema = z.enum(ISO_3166_ALPHA2_CODES);
 
-// País opcional de un formulario: CountrySelect siempre manda su campo oculto,
-// y sin país elegido llega "". Se trata como si no viniera; un texto que no es
-// código ISO se sigue rechazando.
-export const optionalCountryCodeSchema = z.preprocess(
-  (value) => (value === "" ? undefined : value),
-  countryCodeSchema.optional(),
-);
+// Enum opcional de un formulario: un campo sin elegir llega como "" (el campo
+// oculto de CountrySelect, un <Select> sin valor). Se trata como si no viniera;
+// un valor fuera del enum se sigue rechazando.
+export function optionalFormEnum<T extends z.ZodType>(schema: T) {
+  return z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
+}
+
+export const optionalCountryCodeSchema = optionalFormEnum(countryCodeSchema);
 
 export const isHttpUrl = (url: string) => /^https?:\/\//i.test(url);
 export const httpUrl = z.string().refine(isHttpUrl, "La URL debe usar http o https");
@@ -192,10 +193,10 @@ export const diveLogSchema = z.object({
       "La valoración debe estar entre 1 y 5",
     ),
   visibilityHorizontal: z.string().optional(),
-  current: diveCurrentSchema.optional(),
+  current: optionalFormEnum(diveCurrentSchema),
   divemaster: z.string().optional(),
   boat: z.string().optional(),
-  entryType: diveEntryTypeSchema.optional(),
+  entryType: optionalFormEnum(diveEntryTypeSchema),
   decoRequired: z.string().optional(),
   safetyStopMinutes: z.string().optional(),
   minPpo2: z.string().optional(),

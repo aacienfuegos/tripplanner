@@ -610,6 +610,29 @@ describe("diveLogSchema", () => {
     const result = diveLogSchema.safeParse({ ...valid, rating: "3.5" });
     expect(result.success).toBe(false);
   });
+
+  it("treats an empty current and entry type as absent (a <Select> left unset)", () => {
+    const result = diveLogSchema.safeParse({ ...valid, current: "", entryType: "" });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.current).toBeUndefined();
+      expect(result.data.entryType).toBeUndefined();
+    }
+  });
+
+  it("keeps a valid current and entry type", () => {
+    const result = diveLogSchema.safeParse({ ...valid, current: "STRONG", entryType: "SHORE" });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.current).toBe("STRONG");
+      expect(result.data.entryType).toBe("SHORE");
+    }
+  });
+
+  it("rejects a current or entry type outside the enum", () => {
+    expect(diveLogSchema.safeParse({ ...valid, current: "FUERTE" }).success).toBe(false);
+    expect(diveLogSchema.safeParse({ ...valid, entryType: "PLAYA" }).success).toBe(false);
+  });
 });
 
 // ─── DiveCertification schema ─────────────────────────────────────────────────
