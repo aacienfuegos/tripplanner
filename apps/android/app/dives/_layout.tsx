@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "nativewind";
 import { useT } from "@/contexts/I18nContext";
 import ModuleSwitcherHeader from "@/components/ModuleSwitcherHeader";
+import SettingsHeaderButton from "@/components/SettingsHeaderButton";
 
 export default function DivesTabsLayout() {
   const { t } = useT();
@@ -42,6 +43,7 @@ export default function DivesTabsLayout() {
       <Tabs.Screen
         name="equipment"
         options={{
+          headerRight: () => <SettingsHeaderButton />,
           title: t.diveEquipmentTab,
           tabBarIcon: ({ color, size }) => <Ionicons name="briefcase-outline" size={size} color={color} />,
         }}
@@ -49,6 +51,7 @@ export default function DivesTabsLayout() {
       <Tabs.Screen
         name="certifications"
         options={{
+          headerRight: () => <SettingsHeaderButton />,
           title: t.diveCertificationsTab,
           tabBarIcon: ({ color, size }) => <Ionicons name="ribbon-outline" size={size} color={color} />,
         }}
@@ -56,6 +59,7 @@ export default function DivesTabsLayout() {
       <Tabs.Screen
         name="stats"
         options={{
+          headerRight: () => <SettingsHeaderButton />,
           title: t.diveStatsTab,
           tabBarIcon: ({ color, size }) => <Ionicons name="stats-chart-outline" size={size} color={color} />,
         }}

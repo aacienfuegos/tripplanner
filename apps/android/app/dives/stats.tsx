@@ -1,10 +1,13 @@
 import { useState, useCallback } from "react";
-import { View, Text, ScrollView } from "react-native";
-import { Tabs, useFocusEffect } from "expo-router";
+import { View, Text, ScrollView, TouchableOpacity } from "react-native";
+import { Tabs, useFocusEffect, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { listDiveStatsRows } from "@/db/dive-logs";
 import { computeDiveStats, DiveStats } from "@/lib/dive-stats";
 import { useT } from "@/contexts/I18nContext";
+import { usePro } from "@/contexts/ProContext";
+import { canViewStats } from "@/lib/pro-limits";
 
 function formatDate(iso: string, lang: string): string {
   const d = new Date(iso);
@@ -23,11 +26,37 @@ function StatCard({ label, value }: { label: string; value: string }) {
 
 export default function DiveStatsScreen() {
   const { t, lang } = useT();
+  const router = useRouter();
+  const { isPro } = usePro();
+  const allowed = canViewStats(isPro);
   const [stats, setStats] = useState<DiveStats | null>(null);
 
   useFocusEffect(useCallback(() => {
-    setStats(computeDiveStats(listDiveStatsRows()));
-  }, []));
+    if (allowed) setStats(computeDiveStats(listDiveStatsRows()));
+  }, [allowed]));
+
+  if (!allowed) {
+    return (
+      <SafeAreaView className="flex-1 bg-zinc-50 dark:bg-zinc-950" edges={["bottom"]}>
+        <Tabs.Screen options={{ title: t.diveStatsTab }} />
+        <View className="flex-1 items-center justify-center px-8">
+          <View className="w-16 h-16 rounded-full items-center justify-center mb-3 bg-amber-100 dark:bg-amber-900/30">
+            <Ionicons name="lock-closed" size={28} color="#b45309" />
+          </View>
+          <Text className="text-base font-semibold text-slate-700 dark:text-slate-200 text-center">{t.proStatsTitle}</Text>
+          <Text className="mt-1 text-sm text-slate-400 dark:text-slate-500 text-center">{t.proStatsMsg}</Text>
+          <TouchableOpacity
+            onPress={() => router.push("/pro")}
+            className="mt-5 rounded-2xl px-6 py-3 flex-row items-center gap-2"
+            style={{ backgroundColor: "#0891b2" }}
+          >
+            <Ionicons name="star-outline" size={18} color="white" />
+            <Text className="text-white font-bold text-base">{t.viewPro}</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (!stats) return null;
 
