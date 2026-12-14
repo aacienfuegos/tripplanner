@@ -5,6 +5,14 @@ import { CURRENCIES, ISO_3166_ALPHA2_CODES, MAX_WEIGHT_GRAMS, SUITCASE_TYPES } f
 // mostrar se resuelve por locale en el momento del render (ver #264).
 export const countryCodeSchema = z.enum(ISO_3166_ALPHA2_CODES);
 
+// País opcional de un formulario: CountrySelect siempre manda su campo oculto,
+// y sin país elegido llega "". Se trata como si no viniera; un texto que no es
+// código ISO se sigue rechazando.
+export const optionalCountryCodeSchema = z.preprocess(
+  (value) => (value === "" ? undefined : value),
+  countryCodeSchema.optional(),
+);
+
 export const isHttpUrl = (url: string) => /^https?:\/\//i.test(url);
 export const httpUrl = z.string().refine(isHttpUrl, "La URL debe usar http o https");
 
@@ -142,7 +150,7 @@ export const waterTypeSchema = z.enum(["SALT", "FRESH", "BRACKISH", "CHLORINATED
 
 export const diveAreaSchema = z.object({
   name: z.string().min(1, "El nombre es obligatorio"),
-  country: countryCodeSchema.optional(),
+  country: optionalCountryCodeSchema,
   notes: z.string().optional(),
 });
 
@@ -150,7 +158,7 @@ export const diveSiteSchema = z.object({
   name: z.string().min(1, "El nombre es obligatorio"),
   diveAreaId: z.string().optional(),
   address: z.string().optional(),
-  country: countryCodeSchema.optional(),
+  country: optionalCountryCodeSchema,
   region: z.string().optional(),
   notes: z.string().optional(),
 });

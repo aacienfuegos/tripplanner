@@ -21,6 +21,7 @@ const diveAreaCreate = vi.fn();
 const diveAreaUpdate = vi.fn();
 const diveAreaDelete = vi.fn();
 const diveAreaFindUnique = vi.fn();
+const diveSiteCreate = vi.fn();
 const diveSiteUpdate = vi.fn();
 const diveSiteDelete = vi.fn();
 const diveSiteFindUnique = vi.fn();
@@ -35,6 +36,7 @@ vi.mock("@/lib/prisma", () => ({
       findUnique: (...args: unknown[]) => diveAreaFindUnique(...args),
     },
     diveSite: {
+      create: (...args: unknown[]) => diveSiteCreate(...args),
       update: (...args: unknown[]) => diveSiteUpdate(...args),
       delete: (...args: unknown[]) => diveSiteDelete(...args),
       findUnique: (...args: unknown[]) => diveSiteFindUnique(...args),
@@ -132,6 +134,69 @@ describe("dive-sites.ts — DiveSite update/delete scoping", () => {
 
     expect(diveSiteUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ diveAreaId: "area-123" }) }),
+    );
+  });
+});
+
+// CountrySelect always sends its hidden field: with no country chosen the form
+// posts country="", which must be stored as no country instead of failing.
+describe("dive sites and areas — empty country from the form", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    userFindUnique.mockResolvedValue({ status: "APPROVED" });
+    diveSiteFindUnique.mockResolvedValue({ address: null });
+    diveSiteCreate.mockResolvedValue({ id: "site-new" });
+  });
+
+  function withEmptyCountry(formData: FormData) {
+    formData.set("country", "");
+    return formData;
+  }
+
+  it("createDiveSite stores country null", async () => {
+    const { createDiveSite } = await import("@/actions/dives");
+    await createDiveSite(withEmptyCountry(validSiteFormData()));
+
+    expect(diveSiteCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ country: null }) }),
+    );
+  });
+
+  it("updateDiveSite stores country null", async () => {
+    const { updateDiveSite } = await import("@/actions/dive-sites");
+    await updateDiveSite("site-123", withEmptyCountry(validSiteFormData()));
+
+    expect(diveSiteUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ country: null }) }),
+    );
+  });
+
+  it("createDiveArea stores country null", async () => {
+    const { createDiveArea } = await import("@/actions/dive-sites");
+    await createDiveArea(withEmptyCountry(validAreaFormData()));
+
+    expect(diveAreaCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ country: null }) }),
+    );
+  });
+
+  it("updateDiveArea stores country null", async () => {
+    const { updateDiveArea } = await import("@/actions/dive-sites");
+    await updateDiveArea("area-123", withEmptyCountry(validAreaFormData()));
+
+    expect(diveAreaUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ country: null }) }),
+    );
+  });
+
+  it("createDiveSite keeps a valid country code", async () => {
+    const formData = validSiteFormData();
+    formData.set("country", "ES");
+    const { createDiveSite } = await import("@/actions/dives");
+    await createDiveSite(formData);
+
+    expect(diveSiteCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ country: "ES" }) }),
     );
   });
 });

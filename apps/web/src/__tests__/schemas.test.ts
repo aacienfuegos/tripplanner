@@ -11,6 +11,7 @@ import {
   taskSchema,
   profileSchema,
   unitSystemSchema,
+  diveAreaSchema,
   diveSiteSchema,
   diveLogSchema,
   diveCertificationSchema,
@@ -444,6 +445,43 @@ describe("diveSiteSchema", () => {
     const result = diveSiteSchema.safeParse({ name: "Cueva del Diablo", country: "España" });
     expect(result.success).toBe(false);
   });
+
+  // CountrySelect sends its hidden field even with no country chosen.
+  it("takes an empty country as no country", () => {
+    const result = diveSiteSchema.safeParse({ name: "Cueva del Diablo", country: "" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.country).toBeUndefined();
+  });
+
+  it("keeps a valid country code", () => {
+    const result = diveSiteSchema.safeParse({ name: "Cueva del Diablo", country: "ES" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.country).toBe("ES");
+  });
+});
+
+// ─── DiveArea schema ──────────────────────────────────────────────────────────
+
+describe("diveAreaSchema", () => {
+  it("accepts a minimal valid dive area", () => {
+    expect(diveAreaSchema.safeParse({ name: "Cabo de Palos" }).success).toBe(true);
+  });
+
+  it("takes an empty country as no country", () => {
+    const result = diveAreaSchema.safeParse({ name: "Cabo de Palos", country: "" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.country).toBeUndefined();
+  });
+
+  it("keeps a valid country code", () => {
+    const result = diveAreaSchema.safeParse({ name: "Cabo de Palos", country: "ES" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.country).toBe("ES");
+  });
+
+  it("rejects a country that isn't a valid ISO 3166-1 alpha-2 code", () => {
+    expect(diveAreaSchema.safeParse({ name: "Cabo de Palos", country: "España" }).success).toBe(false);
+  });
 });
 
 // ─── Destination schema ───────────────────────────────────────────────────────
@@ -474,6 +512,10 @@ describe("destinationSchema", () => {
   it("rejects a country that isn't a valid ISO 3166-1 alpha-2 code", () => {
     const result = destinationSchema.safeParse({ ...valid, country: "Japan" });
     expect(result.success).toBe(false);
+  });
+
+  it("rejects an empty country, which dive sites and areas take as none", () => {
+    expect(destinationSchema.safeParse({ ...valid, country: "" }).success).toBe(false);
   });
 
   it("rejects missing dates", () => {
