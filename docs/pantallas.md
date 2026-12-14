@@ -125,9 +125,13 @@ Las rutas de OAuth y `/api/mcp` responden 503 si `AUTH_URL` no es una URL `https
   viajes y de las pestañas de buceo (`apps/android/src/components/SettingsHeaderButton.tsx`). En
   "Registro" y "Puntos" va junto al icono del mapa.
 - `/pro` (`apps/android/app/pro.tsx`) es un modal del navegador raíz (`apps/android/app/_layout.tsx`):
-  lista lo que da Pro (de `PRO_FEATURES`, `apps/android/src/lib/pro-limits.ts`) y, mientras no hay
-  compra, el aviso de que llegará con la publicación en Google Play. Se abre desde "Actualizar a
-  Pro" de ajustes y desde "Ver Pro" de cada bloqueo. En la variante `full` redirige a `/`.
+  lista lo que da Pro (de `PRO_FEATURES`, `apps/android/src/lib/pro-limits.ts`) y debajo la compra:
+  mensual, anual y pago único, cada uno con el precio que devuelve Google Play, y "Restaurar
+  compras". Estados: cargando (indicador); sin respuesta de Play ("No se pueden cargar los
+  precios…" con "Reintentar"); compra pendiente (el aviso, sin productos); con Pro ("Pro activo"
+  y, con suscripción, "Gestionar suscripción"); compra cancelada (nada); otro error de Play (alerta
+  "No se ha podido completar la compra"). Se abre desde "Actualizar a Pro" de ajustes y desde "Ver
+  Pro" de cada bloqueo. En la variante `full` redirige a `/`.
 
 ### Viajes
 
@@ -193,8 +197,12 @@ Sin Pro (`apps/android/src/lib/pro-limits.ts`):
 
 ### Ajustes
 
-`settings.tsx`: plan gratuito o Pro ("<nombre de la app> Pro") con botón "Actualizar a Pro", que
-abre `/pro`; apariencia, idioma, sistema de unidades (métrico o imperial, para el peso de las
+`settings.tsx`: tarjeta "Plan". Sin Pro, "Actualizar a Pro", que abre `/pro`, y debajo "Restaurar
+compras", que consulta Google Play y dice el resultado en una alerta ("Compras restauradas: Pro
+activo", "No hay compras de Pro en esta cuenta de Google", el aviso de pago pendiente o el de que
+no se ha podido conectar con Play); con una compra pendiente, el aviso de pago pendiente. Con Pro,
+"<nombre de la app> Pro · Activo" y, si es una suscripción, "Gestionar suscripción", que abre su
+página en Google Play. En la variante `full`, solo "TripPlanner Pro · Activo". Después, apariencia, idioma, sistema de unidades (métrico o imperial, para el peso de las
 maletas), interruptor para simular Pro solo en desarrollo e información: versión (de
 `app.config.ts`) y "Política de privacidad", que abre en el navegador la página en español o en
 inglés según el idioma de la app (`apps/android/src/lib/links.ts`).

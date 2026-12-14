@@ -1,10 +1,11 @@
-import { View, Text, Switch, TouchableOpacity, ScrollView, Linking } from "react-native";
+import { useState } from "react";
+import { View, Text, Switch, TouchableOpacity, ScrollView, Linking, ActivityIndicator } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "nativewind";
 import Constants from "expo-constants";
-import { usePro } from "@/contexts/ProContext";
+import { PRO_ALWAYS_ON, usePro } from "@/contexts/ProContext";
 import { useT } from "@/contexts/I18nContext";
 import { useTheme, ThemePreference } from "@/contexts/ThemeContext";
 import { useUnits } from "@/contexts/UnitsContext";
@@ -48,7 +49,8 @@ function OptionSelector<T extends string>({
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { isPro, setIsPro } = usePro();
+  const { isPro, setIsPro, pending, kind, restore, manageSubscription } = usePro();
+  const [restoring, setRestoring] = useState(false);
   const { t, lang, setLang } = useT();
   const { preference, setPreference } = useTheme();
   const { unitSystem, setUnitSystem } = useUnits();
@@ -71,6 +73,12 @@ export default function SettingsScreen() {
     { value: "IMPERIAL", label: t.unitImperial },
   ];
 
+  async function onRestore() {
+    setRestoring(true);
+    await restore();
+    setRestoring(false);
+  }
+
   return (
     <SafeAreaView className="flex-1 bg-zinc-50 dark:bg-zinc-950">
       <Stack.Screen options={{ title: t.settings, headerShown: true,
@@ -87,18 +95,28 @@ export default function SettingsScreen() {
           </View>
           <View className="px-4 py-4">
             {isPro ? (
-              <View className="flex-row items-center gap-3">
-                <View className="w-11 h-11 bg-blue-50 dark:bg-blue-950 rounded-2xl items-center justify-center">
-                  <Ionicons name="star" size={22} color="#2563eb" />
+              <>
+                <View className="flex-row items-center gap-3">
+                  <View className="w-11 h-11 bg-blue-50 dark:bg-blue-950 rounded-2xl items-center justify-center">
+                    <Ionicons name="star" size={22} color="#2563eb" />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="font-bold text-slate-900 dark:text-white">{t.proPlan(Constants.expoConfig?.name ?? "TripPlanner")}</Text>
+                    <Text className="text-sm text-slate-500 dark:text-slate-400">{t.proPlanDesc}</Text>
+                  </View>
+                  <View className="bg-blue-50 dark:bg-blue-950 rounded-full px-3 py-1">
+                    <Text className="text-xs font-semibold text-blue-600 dark:text-blue-400">{t.proActive}</Text>
+                  </View>
                 </View>
-                <View className="flex-1">
-                  <Text className="font-bold text-slate-900 dark:text-white">{t.proPlan(Constants.expoConfig?.name ?? "TripPlanner")}</Text>
-                  <Text className="text-sm text-slate-500 dark:text-slate-400">{t.proPlanDesc}</Text>
-                </View>
-                <View className="bg-blue-50 dark:bg-blue-950 rounded-full px-3 py-1">
-                  <Text className="text-xs font-semibold text-blue-600 dark:text-blue-400">{t.proActive}</Text>
-                </View>
-              </View>
+                {kind === "subscription" && (
+                  <TouchableOpacity
+                    onPress={() => void manageSubscription()}
+                    className="mt-4 rounded-2xl py-3 items-center border border-blue-600"
+                  >
+                    <Text className="font-semibold text-blue-600 dark:text-blue-400">{t.manageSubscription}</Text>
+                  </TouchableOpacity>
+                )}
+              </>
             ) : (
               <>
                 <View className="flex-row items-center gap-3 mb-4">
@@ -110,6 +128,12 @@ export default function SettingsScreen() {
                     <Text className="text-sm text-slate-500 dark:text-slate-400">{t.freePlanDesc}</Text>
                   </View>
                 </View>
+                {pending && (
+                  <View className="mb-4 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-900 rounded-2xl p-3 flex-row items-start gap-2">
+                    <Ionicons name="time-outline" size={18} color="#d97706" />
+                    <Text className="flex-1 text-sm text-amber-800 dark:text-amber-300">{t.purchasePending}</Text>
+                  </View>
+                )}
                 <TouchableOpacity
                   onPress={() => router.push("/pro")}
                   className="rounded-2xl py-3.5 items-center flex-row justify-center gap-2"
@@ -118,6 +142,15 @@ export default function SettingsScreen() {
                   <Ionicons name="star-outline" size={18} color="white" />
                   <Text className="text-white font-bold text-base">{t.upgradeToProBtn}</Text>
                 </TouchableOpacity>
+                {!PRO_ALWAYS_ON && (
+                  <TouchableOpacity disabled={restoring} onPress={() => void onRestore()} className="pt-3 items-center">
+                    {restoring ? (
+                      <ActivityIndicator color="#2563eb" />
+                    ) : (
+                      <Text className="text-sm font-semibold text-blue-600 dark:text-blue-400">{t.restorePurchases}</Text>
+                    )}
+                  </TouchableOpacity>
+                )}
               </>
             )}
           </View>

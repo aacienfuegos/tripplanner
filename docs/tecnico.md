@@ -48,6 +48,14 @@ recoge solo lo que no está allí y sale del código.
   `integrity` del padre y exige que cada una esté dentro con su `name`, su `version` y sus aristas.
   El gate solo ve los empaquetados que lista el lockfile: lo que trae un tarball sin entrada en el
   lockfile lo instala npm sin que el gate ni `npm audit` lo vean.
+- **La compra del Pro se comprueba solo en el móvil.** Sub no tiene servidor: el Pro sale de
+  `getAvailablePurchases` de Google Play (`apps/android/src/contexts/ProContext.tsx`), sin validar
+  el token de compra con la API de Google, y se guarda en AsyncStorage para seguir con Pro sin
+  conexión. En un móvil rooteado o con un APK modificado ese estado se puede falsear: está
+  aceptado en los requisitos de CIE-1354. La consulta a Play es lo único que lo cambia: un error
+  de conexión deja el guardado. Las compras pagadas que Play aún no tiene confirmadas se confirman
+  (`finishTransaction`) en cada consulta, porque Play reembolsa sola a los tres días la que no se
+  confirma.
 
 ## Capa de servicio
 
@@ -177,6 +185,7 @@ Variables de entorno solo por nombre. Todas las de la web se leen en `apps/web/s
 | Login de desarrollo | `apps/web/src/lib/auth.ts` | `DEV_ADMIN_EMAIL`, `DEV_ADMIN_PASSWORD`, `ALLOW_DEV_LOGIN` | Sin las dos primeras el proveedor no existe; en producción, además, hace falta `ALLOW_DEV_LOGIN` |
 | Biblioteca de vídeos y Jellyfin | `apps/web/src/lib/media-config.ts`, `apps/web/src/lib/jellyfin.ts` | `MEDIA_LIBRARY_PATH`, `JELLYFIN_URL`, `JELLYFIN_LIBRARY_PATH` | Sin las dos primeras no hay biblioteca: la pestaña de vídeos no aparece; `JELLYFIN_LIBRARY_PATH` es opcional |
 | Mapas y teselas | Web: `apps/web/src/components/map/`, `apps/web/src/components/dives/DiveSitesMapView.tsx`; Android: `apps/android/app/trips/[id]/map.tsx`, `apps/android/src/components/DiveSitesMapModal.tsx` | Ninguna | Teselas de OpenFreeMap (orígenes en `connect-src` de `apps/web/src/proxy.ts`). En Android el mapa es una WebView que carga Leaflet, markercluster y MapLibre desde un CDN público |
+| Google Play Billing (Android, Sub) | `apps/android/src/contexts/ProContext.tsx` (con `expo-iap`), `apps/android/src/lib/pro-products.ts` | Ninguna | Sin respuesta de Play, la app sigue con el último estado guardado (`@tripplanner/pro-entitlement`, ver `docs/datos.md`) y `/pro` muestra "Reintentar". No hay servidor ni claves de Google en el código. En la variante `full` no se llama |
 | Geocodificación | `apps/web/src/lib/geocoding.ts`, `apps/android/src/lib/geocode.ts` | Ninguna | Nominatim de OpenStreetMap; si falla, devuelve `null` y el elemento queda sin coordenadas. La web limita el ritmo y cachea en memoria; Android resuelve antes los códigos IATA contra `apps/android/src/lib/data/iata-airports.json` |
 | Tipos de cambio | `apps/web/src/lib/exchangeRate.ts` | Ninguna | API pública de tipos de cambio (constante `EXCHANGE_RATE_API`); si falla, devuelve `null` y el gasto se guarda sin conversión |
 | Cifrado de tokens OAuth | `apps/web/src/lib/token-encryption.ts`, aplicado en `apps/web/src/lib/prisma.ts` | `TOKEN_ENCRYPTION_KEY` | Los tokens de `Account` se guardan en claro y se registra un error; al leer un token cifrado sin clave se devuelve `null` |
@@ -203,7 +212,7 @@ formulario de seguridad de datos de Google Play y la política de privacidad. Se
 | OpenFreeMap (`tiles.openfreemap.org`) | El estilo `positron` y lo que pide para pintar la zona visible del mapa | Al abrir un mapa y al moverlo | Los mismos dos ficheros |
 | Google Maps (`www.google.com/maps`) | Las coordenadas de un punto de inmersión | Solo si el usuario pulsa el enlace en la ficha del punto; lo abre el navegador o la app de Maps | `apps/android/app/dives/site-detail.tsx` |
 | Web de Sub (`sub.acienfuegos.com`) | La página de la política de privacidad | Solo si el usuario pulsa "Política de privacidad" en ajustes; la abre el navegador | `apps/android/src/lib/links.ts`, `apps/android/app/settings.tsx` |
-| Google Play (fase B, aún no existe) | Las consultas y compras del pro, a través de Google Play Billing | Al arrancar Sub, al volver a ella y al comprar o restaurar | Pendiente de la fase B |
+| Google Play (Google Play Billing, a través de la app de Play Store del móvil) | La consulta de las compras de Pro de la cuenta de Google del móvil, la de los productos y sus precios, la compra, su confirmación y la apertura de la página de la suscripción. Solo en Sub | Al arrancar Sub, al volver a ella, al abrir `/pro`, al comprar o restaurar y al pulsar "Gestionar suscripción" | `apps/android/src/contexts/ProContext.tsx` |
 
 ## Paquete compartido
 
