@@ -3,6 +3,8 @@ import { test, expect } from "./support/fixtures";
 import { loginDevAdmin } from "./support/auth";
 
 const SITE = "E2E Sitio";
+// Nombre que da Intl.DisplayNames en español al código ES (countryOptions).
+const SITE_COUNTRY = "España";
 const SEED_TRIP = "Japón - Cerezos en flor";
 // La última inmersión del seed es la nº 10, del 2026-06-08; esta va después
 // y dentro de las fechas del viaje del seed (2026-06-07 a 2026-06-22).
@@ -16,6 +18,10 @@ test("buceo: sitio, inmersión con el número siguiente y vínculo al viaje", as
   await page.getByRole("button", { name: es.addDiveSite }).click();
   const siteDialog = page.getByRole("dialog");
   await siteDialog.locator("#name").fill(SITE);
+  // Sin país, el formulario manda country="" y la acción lo rechaza (CIE-1825):
+  // la prueba elige uno hasta que eso se arregle.
+  await siteDialog.getByRole("combobox").filter({ hasText: es.countryNone }).click();
+  await page.getByRole("option", { name: SITE_COUNTRY, exact: true }).click();
   await siteDialog.getByRole("button", { name: es.addDiveSite }).click();
   await expect(siteDialog).toBeHidden();
   await expect(page.getByText(SITE, { exact: true }).first()).toBeVisible();
