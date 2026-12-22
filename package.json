@@ -28,7 +28,7 @@
     "metro-config": "0.84.5",
     "metro-transform-worker": "0.84.5",
     "deepmerge-ts": "8.0.2",
-    "mysql2": "3.24.4",
+    "mysql2": "3.27.0",
     "valibot": "1.4.2",
     "@prisma/config": {
       "effect": "3.22.4"
