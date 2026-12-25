@@ -32,6 +32,9 @@
     "valibot": "1.4.2",
     "@prisma/config": {
       "effect": "3.22.4"
+    },
+    "css-select": {
+      "domutils": "4.1.2"
     }
   },
   "dependencies": {
