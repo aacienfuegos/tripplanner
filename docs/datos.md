@@ -195,6 +195,12 @@ quedan sin maleta y desmarcados o se borran con ella (`deleteSuitcase` en
   (`apps/web/src/lib/auth.ts`). Compara email y contraseña en tiempo constante
   (`apps/web/src/lib/timing-safe.ts`). Ese usuario se crea o actualiza como aprobado y
   administrador en cada inicio de sesión (`events.signIn`).
+- El mismo login admite un segundo usuario, `tester@dev.local` (id `dev-tester-001`), aprobado y
+  no administrador, solo si `DEV_TESTER_PASSWORD` tiene 16 caracteres o más y el login de
+  desarrollo está permitido; con él, el proveedor existe aunque falten las variables del
+  administrador (`apps/web/src/lib/dev-login.ts`). Lo crean el seed y `events.signIn` como
+  `APPROVED`; después solo le vuelven a poner `isAdmin: false`, el nombre y el correo, nunca el
+  estado, para que una revocación o una denegación desde `/admin` se mantenga.
 - Sesión JWT (`session.strategy` en `apps/web/src/lib/auth.ts`), con el adaptador de Prisma para
   usuarios y cuentas. Si la tabla `Session` llega a escribirse con esta estrategia: Pendiente de
   confirmar.

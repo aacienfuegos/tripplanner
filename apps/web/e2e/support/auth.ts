@@ -3,19 +3,29 @@ import { encode } from "next-auth/jwt";
 import { es } from "@/i18n";
 import { requireEnv } from "./env";
 import { APP_ORIGIN } from "./network";
+import { TESTER } from "./users";
 
 // Sobre http, Auth.js usa el nombre sin el prefijo __Secure-; es también la salt del JWE.
 const SESSION_COOKIE = "authjs.session-token";
 
-export async function loginDevAdmin(page: Page) {
+export async function submitDevLogin(page: Page, email: string, password: string) {
   await page.goto("/auth/signin");
-  await page.locator("#email").fill(requireEnv("DEV_ADMIN_EMAIL"));
-  await page.locator("#password").fill(requireEnv("DEV_ADMIN_PASSWORD"));
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(password);
   await page.getByRole("button", { name: es.enterBtn }).click();
+}
+
+export async function loginDevAdmin(page: Page) {
+  await submitDevLogin(page, requireEnv("DEV_ADMIN_EMAIL"), requireEnv("DEV_ADMIN_PASSWORD"));
   await page.waitForURL("**/dashboard");
 }
 
-// Dev Login siempre entra como el admin: la sesión de otro usuario se firma
+export async function loginTester(page: Page) {
+  await submitDevLogin(page, TESTER.email, requireEnv("DEV_TESTER_PASSWORD"));
+  await page.waitForURL("**/dashboard");
+}
+
+// Dev Login solo entra como el admin o el usuario de pruebas: la sesión de otro usuario se firma
 // con el AUTH_SECRET del servidor de la prueba, y solo vale para ese servidor.
 export async function usePendingSession(
   context: BrowserContext,

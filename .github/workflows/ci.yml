@@ -91,11 +91,15 @@ jobs:
       # de producción no lleva src/: un import relativo fuera de prisma/ pasa
       # este paso si se corre sobre el repo y luego mata el contenedor al
       # arrancar, dejando staging en bucle de reinicios (pasó con #325).
+      # Con DEV_TESTER_PASSWORD el seed ejecuta también la rama del usuario de
+      # pruebas, que las e2e usan después.
       - name: Smoke test del entrypoint real (node prisma/seed.ts)
         working-directory: apps/web
         run: |
           rm -rf .smoke && mkdir -p .smoke && cp -r prisma .smoke/
           node .smoke/prisma/seed.ts
+        env:
+          DEV_TESTER_PASSWORD: e2e-tester-solo-ci
 
       # Las e2e reutilizan la base migrada y sembrada del smoke test. Sin
       # --no-install, si el binario no se resolviera npx bajaría playwright@latest
@@ -131,6 +135,7 @@ jobs:
           ALLOW_DEV_LOGIN: "true"
           DEV_ADMIN_EMAIL: admin@dev.local
           DEV_ADMIN_PASSWORD: e2e-solo-ci
+          DEV_TESTER_PASSWORD: e2e-tester-solo-ci
           NEXT_TELEMETRY_DISABLED: "1"
 
       - name: Subir artefactos de las e2e

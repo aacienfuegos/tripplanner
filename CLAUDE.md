@@ -80,12 +80,14 @@ npm run -w apps/web prisma migrate dev
 
 `next dev` solo carga `.env*` desde `apps/web/` (no desde la raíz del monorepo). Copiar `apps/web/.env.example` a `apps/web/.env` (gitignored) y rellenar `DATABASE_URL`, `AUTH_SECRET`, etc.
 
-El formulario "Dev Login" en `/auth/signin` se activa solo si `DEV_ADMIN_EMAIL`/`DEV_ADMIN_PASSWORD` están definidas en `apps/web/.env` (y `NODE_ENV !== "production"`). Dejar ambas vacías para desactivarlo. Valores típicos en desarrollo:
+El formulario "Dev Login" en `/auth/signin` se activa solo si `DEV_ADMIN_EMAIL`/`DEV_ADMIN_PASSWORD` (o `DEV_TESTER_PASSWORD`, ver abajo) están definidas en `apps/web/.env` (y `NODE_ENV !== "production"`). Dejar las tres vacías para desactivarlo. Valores típicos en desarrollo:
 - Email: `admin`
 - Password: `admin`
 - User ID fijo: `dev-local-user-001`
 
 El usuario dev se crea automáticamente en la DB en el primer login (`events.signIn` en `auth.ts`).
+
+Usuario de pruebas no administrador, por el mismo formulario: `tester@dev.local` (id `dev-tester-001`), con la contraseña de `DEV_TESTER_PASSWORD`. Mínimo 16 caracteres: más corta o vacía cuenta como no definida y no entra. Funciona aunque falten las variables del admin, solo donde el Dev Login está permitido, y lo crean como aprobado el seed y el primer login; su revocación, en `docs/tecnico.md` ("Usuario de pruebas del login de desarrollo"). La lógica común está en `src/lib/dev-login.ts`.
 
 ### Arquitectura de archivos clave (apps/web)
 

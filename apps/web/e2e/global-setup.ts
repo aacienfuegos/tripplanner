@@ -4,7 +4,7 @@ import { PENDING_APPROVE, PENDING_GUARD } from "./support/users";
 
 export default async function globalSetup() {
   const connectionString = requireEnv("DATABASE_URL");
-  for (const name of ["AUTH_SECRET", "DEV_ADMIN_EMAIL", "DEV_ADMIN_PASSWORD"]) requireEnv(name);
+  for (const name of ["AUTH_SECRET", "DEV_ADMIN_EMAIL", "DEV_ADMIN_PASSWORD", "DEV_TESTER_PASSWORD"]) requireEnv(name);
 
   const client = new Client({ connectionString });
   await client.connect();

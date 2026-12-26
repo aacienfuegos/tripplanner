@@ -10,6 +10,13 @@ const prisma = new PrismaClient({ adapter });
 
 const DEV_USER_ID = "dev-local-user-001";
 
+// Copia de src/lib/dev-login.ts, que el seed no puede importar (la imagen no
+// lleva src/): si cambia allí, cambia aquí.
+const DEV_TESTER_ID = "dev-tester-001";
+const DEV_TESTER_EMAIL = "tester@dev.local";
+const DEV_TESTER_NAME = "Usuario de pruebas";
+const DEV_TESTER_MIN_PASSWORD = 16;
+
 // Los nombres de país de este seed son constantes conocidas — falla alto y
 // claro si alguna deja de resolver, en vez de colar un `string | null` al
 // tipo requerido `Destination.country`.
@@ -137,6 +144,24 @@ async function main() {
       isAdmin: true,
     },
   });
+
+  // Usuario de pruebas no administrador. Sin status en el update: una
+  // revocación o una denegación desde /admin sobrevive al seed de cada arranque.
+  const devLoginAllowed = process.env.NODE_ENV !== "production" || process.env.ALLOW_DEV_LOGIN === "true";
+  const testerPassword = process.env.DEV_TESTER_PASSWORD ?? "";
+  if (devLoginAllowed && testerPassword.length >= DEV_TESTER_MIN_PASSWORD) {
+    await prisma.user.upsert({
+      where: { id: DEV_TESTER_ID },
+      update: { isAdmin: false, name: DEV_TESTER_NAME, email: DEV_TESTER_EMAIL },
+      create: {
+        id: DEV_TESTER_ID,
+        email: DEV_TESTER_EMAIL,
+        name: DEV_TESTER_NAME,
+        status: "APPROVED",
+        isAdmin: false,
+      },
+    });
+  }
 
   // Limpia datos anteriores del usuario dev
   // Orden: diveLog antes que trip/diveSite (FKs con onDelete: SetNull, no cascade)

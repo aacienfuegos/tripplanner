@@ -191,7 +191,7 @@ Variables de entorno solo por nombre. Todas las de la web se leen en `apps/web/s
 | Aviso de alta al administrador | `apps/web/src/lib/auth.ts`, `notifyAdmin` | `ADMIN_EMAIL`, `AUTH_URL` | Sin `ADMIN_EMAIL` no se envía el aviso ni hay administrador automático; `AUTH_URL` forma el enlace del email y tiene valor por defecto |
 | Servidor de autorización OAuth | `apps/web/src/lib/oauth/config.ts` | `AUTH_URL` | Sin una URL `https`, las rutas de OAuth responden 503 (ver "Servidor de autorización OAuth") |
 | Documentos CIMD de clientes | `apps/web/src/lib/oauth/cimd.ts` | Ninguna | La URL la pone el cliente; si no se puede descargar o no es válida, la petición de autorización se rechaza sin redirigir |
-| Login de desarrollo | `apps/web/src/lib/auth.ts` | `DEV_ADMIN_EMAIL`, `DEV_ADMIN_PASSWORD`, `ALLOW_DEV_LOGIN` | Sin las dos primeras el proveedor no existe; en producción, además, hace falta `ALLOW_DEV_LOGIN` |
+| Login de desarrollo | `apps/web/src/lib/dev-login.ts`, `apps/web/src/lib/auth.ts` | `DEV_ADMIN_EMAIL`, `DEV_ADMIN_PASSWORD`, `DEV_TESTER_PASSWORD`, `ALLOW_DEV_LOGIN` | Sin las dos primeras no entra el administrador; sin `DEV_TESTER_PASSWORD` de 16 caracteres o más (más corta o vacía cuenta como no definida), no entra el usuario de pruebas `tester@dev.local`. Sin ninguno de los dos, el proveedor no existe. En producción, además, hace falta `ALLOW_DEV_LOGIN`. Revocación del usuario de pruebas: ver "Usuario de pruebas del login de desarrollo" |
 | Biblioteca de vídeos y Jellyfin | `apps/web/src/lib/media-config.ts`, `apps/web/src/lib/jellyfin.ts` | `MEDIA_LIBRARY_PATH`, `JELLYFIN_URL`, `JELLYFIN_LIBRARY_PATH` | Sin las dos primeras no hay biblioteca: la pestaña de vídeos no aparece; `JELLYFIN_LIBRARY_PATH` es opcional |
 | Mapas y teselas | Web: `apps/web/src/components/map/`, `apps/web/src/components/dives/DiveSitesMapView.tsx`; Android: `apps/android/app/trips/[id]/map.tsx`, `apps/android/src/components/DiveSitesMapModal.tsx` | Ninguna | Teselas de OpenFreeMap (orígenes en `connect-src` de `apps/web/src/proxy.ts`). En Android el mapa es una WebView que carga Leaflet, markercluster y MapLibre desde un CDN público |
 | Google Play Billing (Android, Sub) | `apps/android/src/contexts/ProContext.tsx` (con `expo-iap`), `apps/android/src/lib/pro-products.ts` | Ninguna | Sin respuesta de Play, la app sigue con el último estado guardado (`@tripplanner/pro-entitlement`, ver `docs/datos.md`) y `/pro` muestra "Reintentar". No hay servidor ni claves de Google en el código. En la variante `full` no se llama |
@@ -204,6 +204,26 @@ Android no tiene variables de entorno en tiempo de ejecución: `APP_VARIANT` y `
 resuelven al compilar (`apps/android/app.config.ts`). Los campos sensibles de la base local
 (documentos, referencias de reserva, notas) se cifran con claves guardadas en el Keystore vía
 `expo-secure-store` (`apps/android/src/crypto/fieldEncryption.ts`).
+
+### Usuario de pruebas del login de desarrollo
+
+`tester@dev.local` (id `dev-tester-001`, "Usuario de pruebas") entra por el formulario de Dev Login
+con `DEV_TESTER_PASSWORD`, solo donde el login de desarrollo está permitido. Es un usuario aprobado
+y no administrador: lo de cualquier usuario sobre sus propios datos, nada de `/admin` ni de la
+biblioteca de vídeos. Lo crean el seed (`apps/web/prisma/seed.ts`, en staging en cada arranque con
+`SEED_ON_BOOT=true`) y `events.signIn`, que en cada pasada le vuelven a poner `isAdmin: false`, el
+nombre y el correo fijos, pero nunca el estado. Empieza sin viajes ni inmersiones y el seed no borra
+lo que cree.
+
+- La sesión es un JWT en una cookie cifrada con `AUTH_SECRET`, sin fila en la base de datos. Caduca
+  a los 30 días sin uso y cada uso la renueva (valores por defecto de `@auth/core`).
+- Para cortarla: "Revocar" en `/admin` (pasa a `PENDING`) y después "Denegar" (pasa a `DENIED`). El
+  layout y las actions leen el estado en cada petición y un grant OAuth solo vale con `APPROVED`,
+  así que las dos cortan las sesiones abiertas y los grants; `DENIED` impide además un login nuevo. Ni el seed ni un login lo deshacen. Se
+  vuelve a dar acceso con "Restaurar" en "Usuarios denegados".
+- Cambiar `DEV_TESTER_PASSWORD` solo impide logins nuevos: no cierra las sesiones abiertas. Borrar
+  la fila tampoco sirve, porque el siguiente seed la vuelve a crear con el mismo id y la cookie
+  vuelve a valer.
 
 ## Qué datos salen del móvil (Android)
 
@@ -257,16 +277,19 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   Vitest las excluye (`apps/web/vitest.config.ts`). Corren contra `next start`, con un solo worker
   porque comparten la base de datos.
 - Qué cubren: acceso (sin sesión, Dev Login y un usuario `PENDING`), viaje y actividad, sitio e
-  inmersión vinculada a un viaje, cambio de idioma, desborde horizontal a 390 px y aprobación desde
-  `/admin`. `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
+  inmersión vinculada a un viaje, cambio de idioma, desborde horizontal a 390 px, aprobación desde
+  `/admin` y el usuario de pruebas (`06-usuario-pruebas`: contraseña errónea, entrada hasta
+  `/dashboard`, sin acceso a `/admin` y revocación y denegación desde `/admin` con su sesión
+  abierta; al final lo vuelve a aprobar). `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
   `PENDING` la firma `e2e/support/auth.ts` con el `AUTH_SECRET` del servidor de la prueba.
 - En local, la primera vez, `npx playwright install chromium` desde `apps/web/`. Antes de cada
   pasada, una base desechable recién migrada y sembrada (`npx prisma migrate deploy` y
   `npx prisma db seed`): el flujo de buceo cuenta con las inmersiones del seed y espera la nº 11.
   Después, `npm run build --workspace=apps/web` y `npm run test:e2e --workspace=apps/web`, con
   `DATABASE_URL` y las variables del paso "Pruebas e2e" de `.github/workflows/ci.yml`.
-- `DEV_ADMIN_PASSWORD: e2e-solo-ci` y `AUTH_SECRET: ci-placeholder` son públicos: están en el
-  repo. Solo valen para la CI y en local; el `.env` de staging, el único con `ALLOW_DEV_LOGIN`,
+- `DEV_ADMIN_PASSWORD: e2e-solo-ci`, `DEV_TESTER_PASSWORD: e2e-tester-solo-ci` y
+  `AUTH_SECRET: ci-placeholder` son públicos: están en el repo. `DEV_TESTER_PASSWORD` va también en
+  el paso del smoke test del seed, para que cree al usuario de pruebas. Solo valen para la CI y en local; el `.env` de staging, el único con `ALLOW_DEV_LOGIN`,
   lleva otros.
 - Qué se corta: en el navegador, la fixture de `e2e/support/fixtures.ts` aborta todo lo que no
   vaya a `http://localhost:3000` y la prueba falla si lo abortado no está en `ALLOWED_BLOCKED_HOSTS`
