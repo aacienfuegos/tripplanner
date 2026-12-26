@@ -294,6 +294,7 @@ export const es = {
   devLoadSeedConfirmTitle: "¿Borrar todo y cargar los datos de prueba?",
   devLoadSeedConfirmMsg: "Se borrarán todos tus viajes, inmersiones y equipo, y se cargarán los de prueba. No se puede deshacer.",
   devLoadSeedConfirmBtn: "Borrar y cargar",
+  devLoadSeedError: "No se han podido cargar los datos de prueba",
   themeSystem: "Sistema",
   themeLight: "Claro",
   themeDark: "Oscuro",

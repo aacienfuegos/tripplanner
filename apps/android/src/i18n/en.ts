@@ -296,6 +296,7 @@ export const en: TKeys = {
   devLoadSeedConfirmTitle: "Delete everything and load test data?",
   devLoadSeedConfirmMsg: "All your trips, dives and equipment will be deleted and replaced with test data. This cannot be undone.",
   devLoadSeedConfirmBtn: "Delete and load",
+  devLoadSeedError: "Could not load test data",
   themeSystem: "System",
   themeLight: "Light",
   themeDark: "Dark",
