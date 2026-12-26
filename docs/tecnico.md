@@ -28,7 +28,11 @@ recoge solo lo que no está allí y sale del código.
 - **Polyfills de `Intl` en Android.** `Intl.DisplayNames` e `Intl.Locale` se cargan con
   `@formatjs` al arrancar (`apps/android/app/_layout.tsx`) porque Hermes no los trae.
 - **Datos de prueba en Android.** En desarrollo (`__DEV__`) se vuelve a sembrar un dataset en cada
-  arranque (`apps/android/app/_layout.tsx`, `apps/android/src/db/seed.ts`).
+  arranque (`apps/android/app/_layout.tsx`, `apps/android/src/db/seed.ts`). En las APK de develop
+  no se siembra al arrancar: se cargan a mano desde Ajustes ("Cargar datos de prueba", que borra
+  antes todos los datos). Por ese botón el dataset va en el bundle de todas las builds de release,
+  también las de `main` y las de Play; son datos inventados, sin secretos, y el borrado solo se
+  alcanza desde ese botón, que solo se pinta en develop (`apps/android/src/lib/dev-tools.ts`).
 - **La imagen de ejecución no lleva toolchain.** En `apps/web/Dockerfile`, `python3`, `make` y `g++`
   solo están en `base`, para las etapas de build (`builder` y `prod-deps`); `runner` sale de
   `runtime-base`, sin ellos, y carga `better-sqlite3` y `sharp` durante el build para que un addon
@@ -280,3 +284,176 @@ base de datos de Android depende de `country-names.ts` en su migración 7
 ## Despliegue
 
 Ver `CLAUDE.md`, secciones "Entornos web" y "Estrategia de ramas".
+
+### APK de Android
+
+Cada push a `develop` o `main` compila TripPlanner y Sub y deja sus APK, firmadas, en una
+pre-release de GitHub por rama (`.github/workflows/android-apk.yml`). También se lanza a mano desde
+Actions ("Run workflow", eligiendo `develop` o `main` en "Use workflow from"); el botón solo sale
+cuando el workflow ya está en `main`, que es la rama por defecto del repo.
+
+Enlaces fijos (públicos, sin sesión en GitHub):
+
+| Rama | Pre-release | APK directas |
+|---|---|---|
+| `develop` | `https://github.com/aacienfuegos/tripplanner/releases/tag/apk-develop` | `https://github.com/aacienfuegos/tripplanner/releases/download/apk-develop/TripPlanner-dev.apk`, `…/apk-develop/Sub-dev.apk` |
+| `main` | `https://github.com/aacienfuegos/tripplanner/releases/tag/apk-main` | `https://github.com/aacienfuegos/tripplanner/releases/download/apk-main/TripPlanner.apk`, `…/apk-main/Sub.apk` |
+
+Cada build borra la pre-release de su rama y la vuelve a crear, con la etiqueta fija (`apk-develop`
+o `apk-main`) sobre el commit del build, el título `<rama> 1.0.<n> (<sha7>)` y, en las notas, el
+commit, la fecha UTC, el enlace al run y la huella SHA-256 del certificado. Entre el borrado y la
+creación hay unos segundos sin release. No se marca como "latest".
+
+**Paquetes por canal.** `app.config.ts` los decide con `APP_CHANNEL` (ver "Variantes de build" en
+`CLAUDE.md`):
+
+| Canal | TripPlanner | Sub | Nombre |
+|---|---|---|---|
+| `develop` (APK de GitHub) | `com.aacienfuegos.tripplanner.develop` | `com.aacienfuegos.sub.develop` | `TripPlanner dev`, `Sub dev` |
+| `main` (APK de GitHub) | `com.aacienfuegos.tripplanner.main` | `com.aacienfuegos.sub.main` | `TripPlanner`, `Sub` |
+| sin `APP_CHANNEL` (build local y EAS para Play) | `com.aacienfuegos.tripplanner` | `com.aacienfuegos.sub` | `TripPlanner`, `Sub` |
+
+Los paquetes sin sufijo son solo para Play. Play firma por defecto con una clave que genera Google
+(Play App Signing), y con el mismo paquete y otra firma Android no instala una encima de la otra:
+la única salida sería desinstalar, que borra los datos locales. Por eso ninguna APK de GitHub lleva
+el paquete de Play, y las de `develop` y `main` conviven en el mismo móvil. Coste: en la Sub de
+`main` de GitHub, y en Sub dev, la compra de Pro no funciona (el cobro de Play solo va con el
+paquete dado de alta en Play Console) y se comportan como la versión gratuita; Pro de Sub se prueba
+en un build local con `__DEV__` y la compra de verdad, en Play.
+
+**Versión.** `versionCode` = `github.run_number` del workflow y `versionName` = `1.0.<n>`; la línea
+"Versión" de Ajustes añade el commit (`APP_COMMIT`). `github.run_number` es por fichero de
+workflow: si se renombra `android-apk.yml`, vuelve a 1 y las APK nuevas no se instalan encima de
+las que ya hay (habría que desinstalar).
+
+**Herramientas de prueba.** Las APK de `develop` llevan la sección de desarrollo de Ajustes (botón
+de cargar los datos de prueba y, solo en TripPlanner dev, el interruptor de Pro); las de `main`, no
+(`apps/android/src/lib/dev-tools.ts`, ver "Ajustes" en `docs/pantallas.md`).
+
+#### Obtainium
+
+Una entrada por APK, para que avise y actualice sola:
+
+1. "Añadir app" con la URL `https://github.com/aacienfuegos/tripplanner`.
+2. Activar "Include prereleases" y "Use release title as version": la etiqueta es fija, así que
+   sin el título como versión Obtainium no ve los builds nuevos.
+3. Filtro de títulos de release: `^develop ` (o `^main `).
+4. Filtro de APK: `^TripPlanner-dev\.apk$` (o `^Sub-dev\.apk$`, `^TripPlanner\.apk$`, `^Sub\.apk$`).
+
+Si comprueba justo en los segundos en que no hay release, lo vuelve a intentar en la siguiente
+comprobación.
+
+#### La clave de firma
+
+Una sola clave para las cuatro apps (decisión de los requisitos de CIE-1504), PKCS12 con la misma
+contraseña para el almacén y la clave. Vive en dos secretos del `environment` `android-firma`,
+`ANDROID_KEYSTORE_BASE64` y `ANDROID_KEYSTORE_PASSWORD`, y en el gestor de contraseñas de Andrés
+junto con la contraseña y la huella. No está en el repo: `*.jks` está en el `.gitignore` de la raíz
+y en el de `apps/android`.
+
+**Paso 0, una vez, antes del primer build** (Andrés, desde su ordenador, con su sesión de `gh` y un
+JDK para `keytool`). Todo en un directorio temporal fuera del repo, que se borra al final: así un
+`git add -A` en el checkout no puede subir el `.jks` a un repo público.
+
+1. Genera la clave:
+
+   ```bash
+   DIR=$(mktemp -d)
+   keytool -genkeypair -v -storetype PKCS12 -keystore "$DIR/tripplanner-apk.jks" \
+     -alias tripplanner -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=TripPlanner"
+   ```
+
+   Pide la contraseña.
+2. Saca la huella, que es pública:
+
+   ```bash
+   keytool -list -v -keystore "$DIR/tripplanner-apk.jks" -alias tripplanner | grep 'SHA256:'
+   ```
+
+   Se guarda con la clave (punto 5) y es la que se compara en la primera instalación de cada app.
+3. Crea el `environment` con su política de ramas, que solo admite `develop` y `main`:
+
+   ```bash
+   gh api -X PUT repos/aacienfuegos/tripplanner/environments/android-firma \
+     -F 'deployment_branch_policy[protected_branches]=false' \
+     -F 'deployment_branch_policy[custom_branch_policies]=true'
+   gh api -X POST repos/aacienfuegos/tripplanner/environments/android-firma/deployment-branch-policies \
+     -f name=develop -f type=branch
+   gh api -X POST repos/aacienfuegos/tripplanner/environments/android-firma/deployment-branch-policies \
+     -f name=main -f type=branch
+   ```
+
+   El `-f type=branch` hace falta: sin él, un dispatch desde una etiqueta llamada `develop` pasaría
+   la política. Si el `environment` ya existe (GitHub lo crea vacío la primera vez que un run lo
+   referencia), el `PUT` lo configura igual.
+4. Sube los dos secretos al `environment`:
+
+   ```bash
+   base64 -w0 "$DIR/tripplanner-apk.jks" | gh secret set ANDROID_KEYSTORE_BASE64 --env android-firma
+   gh secret set ANDROID_KEYSTORE_PASSWORD --env android-firma
+   ```
+
+   El segundo pide la contraseña por teclado. `base64 -w0` es el de GNU; en macOS, `base64 -i
+   "$DIR/tripplanner-apk.jks"`, que ya sale en una línea.
+5. Guarda el `.jks`, la contraseña y la huella en el gestor de contraseñas y borra el directorio:
+   `rm -rf "$DIR"`.
+
+Sin el paso 0, `build` termina en verde y `publicar` falla en "Comprobar los secretos", con un
+mensaje que remite aquí; no se publica nada.
+
+**Comparar la huella en la primera instalación.** Una vez instalada una app, Android rechaza una
+actualización firmada con otra clave; la primera vez, no. Antes de instalar cada app por primera
+vez, con la APK descargada en el ordenador y el `build-tools` del SDK de Android:
+
+```bash
+apksigner verify --print-certs TripPlanner-dev.apk | grep 'SHA-256 digest'
+```
+
+Tiene que dar la huella guardada en el gestor. `keytool` la escribe en mayúsculas y separada por
+`:`, y `apksigner` en minúsculas y sin separar; para compararlas, `tr -d ':' | tr 'A-F' 'a-f'` sobre
+la de `keytool`. La referencia es la del gestor, no la de las notas de la release ni la de este
+documento: quien pueda cambiar la release (cualquiera con `contents: write`, también la App de los
+agentes) puede cambiar las notas, y `docs/` no tiene dueño en `CODEOWNERS`.
+
+**Si la clave se pierde o se filtra**: se genera otra con el paso 0 (sustituyendo los dos secretos),
+y cada app instalada hay que desinstalarla antes de instalar la nueva, lo que borra sus datos
+locales (antes, "Exportar copia" en Ajustes). No hay rotación automática.
+
+#### Seguridad de la firma
+
+- **Qué se protege.** Quien tenga la clave puede publicar una APK que Android instala encima de las
+  de Andrés como actualización legítima, con acceso a sus datos locales y a las claves de cifrado
+  de campos del Keystore de la app (`apps/android/src/crypto/fieldEncryption.ts`).
+- **Quién la usa.** Solo el job `publicar`, en el `environment` `android-firma`, que solo admite
+  `develop` y `main`: el workflow no corre en PR, y un fork o un dispatch desde otra rama no llegan a
+  los secretos. `publicar` no hace `checkout` ni ejecuta código de dependencias (ni `npm`, ni
+  Gradle, ni `expo`): descarga los artefactos, usa `aapt2` y `apksigner` del SDK del runner y `gh`.
+  Los secretos solo están en el `env:` de los tres pasos que los usan; la contraseña llega a
+  `apksigner` por `env:`, y el keystore, a un fichero `077` en `$RUNNER_TEMP` que se borra con
+  `if: always()`. El job `build` no tiene secretos y su token es de solo lectura.
+- **Qué firma.** Antes de decodificar la clave, `publicar` comprueba que el artefacto trae
+  exactamente los dos ficheros de su rama, con el `package` de una tabla escrita en el workflow y
+  sin `sharedUserId`. Hace falta porque las cuatro apps comparten firma y `develop` admite merges
+  sin Andrés: sin la comprobación, un build de `develop` podría firmar una APK con el paquete de
+  `main` y, como su `github.run_number` es mayor, instalarse encima. La tabla está en `/.github/`,
+  con dueño en `CODEOWNERS`, así que cambiarla exige a Andrés. Ninguna fila lleva un paquete sin
+  sufijo: esta clave nunca firma una APK con el paquete de Play, y aunque se filtrara no serviría
+  para actualizar las apps instaladas desde Play.
+- **Firma compartida.** Ninguna de las cuatro apps puede definir permisos `signature` ni
+  proveedores protegidos por firma sin revisar este punto: las otras tres, firmadas con la misma
+  clave, los tendrían.
+- **Riesgos que quedan (cadena de suministro).** Una dependencia comprometida en `build` puede
+  alterar el APK que luego se firma, aunque no llevarse la clave. Para npm es el mismo riesgo que
+  la imagen web, con el mismo gate delante (`scripts/npm-audit.mjs`). El gate no cubre el resto:
+  la distribución de Gradle que descarga el wrapper de la plantilla, y las dependencias de Maven
+  Central y de Google que resuelve Gradle sin verificar firmas ni sumas. La plantilla de
+  `expo prebuild` es `expo/template.tgz` del paquete `expo` del lockfile, que se pasa con
+  `--template` para que `expo` no la baje del registry. El log de `build` deja la versión de la
+  plantilla y la de Gradle.
+- **Pro en las APK de develop.** La release `apk-develop` es pública y Pro de Sub es de pago, así que
+  Sub dev no lleva el interruptor de Pro (`DEV_PRO_TOGGLE` exige la variante `full` y lo aplica
+  `ProContext.tsx`, no solo la pantalla). En TripPlanner dev el interruptor solo apaga un Pro que
+  ya es gratuito.
+- **Vuelta atrás.** Revertir el workflow; las releases se borran a mano (`gh release delete
+  apk-develop --cleanup-tag`) y el `environment` con sus secretos, desde Settings del repo. Las
+  apps instaladas siguen funcionando: no hay datos en servidor.
