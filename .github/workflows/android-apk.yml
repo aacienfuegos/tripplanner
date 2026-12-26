@@ -214,8 +214,8 @@ jobs:
             certificado=$("$bt/apksigner" verify --print-certs "firmadas/$f")
             echo "$f:"
             grep -E "certificate (DN|SHA-256 digest):" <<<"$certificado"
-            huella=$(sed -n 's/^Signer #1 certificate SHA-256 digest: \([0-9a-f]*\)$/\1/p' <<<"$certificado")
-            if [ -z "$huella" ]; then
+            huella=$(sed -n 's/^\(Signer #[0-9]*\|V[0-9.]* Signer:\) certificate SHA-256 digest: \([0-9a-f]\{64\}\)$/\2/p' <<<"$certificado" | LC_ALL=C sort -u)
+            if [ -z "$huella" ] || [ "$(wc -l <<<"$huella")" -ne 1 ]; then
               echo "::error::$f: no se ha podido leer la huella del certificado."
               exit 1
             fi
