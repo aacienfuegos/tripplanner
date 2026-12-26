@@ -30,9 +30,10 @@ function AppRoot() {
     // Dataset rico reseedado en cada arranque en dev — mismo enfoque que la
     // web en staging (seed en cada boot), para tener siempre datos
     // realistas con los que probar sin depender de rellenar formularios.
-    // No corre en builds de producción (__DEV__ es false ahí), y el require
-    // va dentro del if para que Metro no meta el dataset en el bundle de
-    // release.
+    // No corre en builds de release (__DEV__ es false ahí). El dataset sí va en
+    // su bundle, porque Ajustes lo importa para el botón de cargar los datos de
+    // prueba de las APK de develop; el require dentro del if solo evita la
+    // siembra al arrancar.
     if (__DEV__) {
       const { seedDevData } = require("@/db/seed") as typeof import("@/db/seed");
       seedDevData().finally(() => setReady(true));

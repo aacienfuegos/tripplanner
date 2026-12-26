@@ -141,7 +141,8 @@ apps/web/
 .github/workflows/
 ├── ci.yml                  # PRs a develop/main: type check, tests, audit, build, smoke test
 ├── deploy-staging.yml      # Push a develop → build + push ghcr.io/.../tripplanner:staging
-└── deploy-production.yml   # Push a main → build + push ghcr.io/.../tripplanner:latest
+├── deploy-production.yml   # Push a main → build + push ghcr.io/.../tripplanner:latest
+└── android-apk.yml         # Push a develop/main (o a mano) → APK firmadas en las pre-releases apk-develop/apk-main
 docker/
 ├── entrypoint.sh           # Prod: prisma migrate deploy + next start (WORKDIR=/app/apps/web)
 └── entrypoint.dev.sh       # Dev: prisma generate + migrate + next dev
@@ -340,7 +341,7 @@ apps/android/
 - **Free:** máx. 1 viaje (`FREE_TRIP_LIMIT` en `src/lib/pro-limits.ts`, reexportado por `ProContext.tsx`)
 - **Pro:** viajes ilimitados
 - **Activación:** `isPro` flag en `ProContext.tsx`
-  - En DEV: toggle visible en `settings.tsx` (solo cuando `__DEV__ === true`)
+  - En DEV: toggle visible en `settings.tsx` con `__DEV__`, y en la APK de develop de TripPlanner (no en la de Sub: `src/lib/dev-tools.ts`)
   - En producción: TODO — integrar Google Play Billing (`expo-in-app-purchases`)
     1. Instalar `expo-in-app-purchases`
     2. Reemplazar el `useState(false)` en `ProContext.tsx` por verificación del estado de compra
@@ -367,6 +368,22 @@ identidad + ruta por defecto + sync, no scope de features:
 | Full, sin sync      | `full`         | `false`        | TripPlanner | `com.aacienfuegos.tripplanner`| `/trips`          | `full-nosync`     |
 | Pública (buceo)     | `dive-public`  | `false`        | Sub         | `com.aacienfuegos.sub`        | `/dives`          | `dive-public`     |
 
+Las APK de GitHub (`.github/workflows/android-apk.yml`) salen de las mismas variantes, sin sync, con
+una tercera variable, `APP_CHANNEL`, que añade un sufijo al paquete y, en develop, " dev" al nombre:
+
+| APK de GitHub      | `APP_VARIANT`  | `APP_CHANNEL`  | Nombre          | Package                                 |
+|--------------------|----------------|----------------|-----------------|-----------------------------------------|
+| TripPlanner dev    | `full`         | `develop`      | TripPlanner dev | `com.aacienfuegos.tripplanner.develop`  |
+| Sub dev            | `dive-public`  | `develop`      | Sub dev         | `com.aacienfuegos.sub.develop`          |
+| TripPlanner (main) | `full`         | `main`         | TripPlanner     | `com.aacienfuegos.tripplanner.main`     |
+| Sub (main)         | `dive-public`  | `main`         | Sub             | `com.aacienfuegos.sub.main`             |
+
+Los paquetes sin sufijo son solo para Play (y el build local): Play firma con su propia clave, y
+con el mismo paquete y otra firma Android no instala una encima de la otra. Sin `APP_CHANNEL`
+(build local y perfiles de EAS) el paquete sale sin sufijo, como siempre. `APP_BUILD_NUMBER` fija
+`versionCode` y `versionName` (`1.0.<n>`) y `APP_COMMIT`, el commit que muestra Ajustes; sin ellas,
+"1.0.0". Un valor no válido de `APP_CHANNEL` o `APP_BUILD_NUMBER` hace fallar `app.config.ts`.
+
 `full` se usa como nombre de variante (en vez de `personal`) para quedar abierto a que en el
 futuro haya más de una variante completa. Ambos package IDs son provisionales — la app aún no
 está publicada en Play Store, se pueden renombrar sin coste.
@@ -379,6 +396,24 @@ Local: `npm run android:full` / `npm run android:dive-public` (equivalen a
 `APP_VARIANT=... expo run:android`, cada uno regenera el proyecto nativo con `expo prebuild`
 porque cambia `android.package`). Build de distribución: `npm run build:android:<perfil>`
 (usa los perfiles de `eas.json`).
+
+### APK de develop y main (descarga directa)
+
+Cada push a `develop` o `main` publica las dos APK de esa rama, firmadas, en una pre-release de
+GitHub con etiqueta fija. Enlaces:
+
+- develop: `https://github.com/aacienfuegos/tripplanner/releases/tag/apk-develop`
+  (`…/releases/download/apk-develop/TripPlanner-dev.apk` y `…/Sub-dev.apk`)
+- main: `https://github.com/aacienfuegos/tripplanner/releases/tag/apk-main`
+  (`…/releases/download/apk-main/TripPlanner.apk` y `…/Sub.apk`)
+
+Obtainium: una entrada por APK con la URL del repo, "Include prereleases" y "Use release title as
+version" activados, filtro de títulos `^develop ` (o `^main `) y filtro de APK
+`^TripPlanner-dev\.apk$` (o el que toque). La clave de firma (una para las cuatro apps) vive en el
+`environment` `android-firma` y en el gestor de Andrés; cómo se genera, se guarda, se compara su
+huella y se sustituye, y los pasos de Obtainium completos, en `docs/tecnico.md`, "APK de Android".
+Las APK de develop llevan en Ajustes la sección de desarrollo (datos de prueba y, en TripPlanner
+dev, el interruptor de Pro); las de `main`, no.
 
 ### Base de datos SQLite (Android)
 

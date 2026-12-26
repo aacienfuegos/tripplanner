@@ -203,9 +203,21 @@ activo", "No hay compras de Pro en esta cuenta de Google", el aviso de pago pend
 no se ha podido conectar con Play); con una compra pendiente, el aviso de pago pendiente. Con Pro,
 "<nombre de la app> Pro · Activo" y, si es una suscripción, "Gestionar suscripción", que abre su
 página en Google Play. En la variante `full`, solo "TripPlanner Pro · Activo". Después, apariencia, idioma, sistema de unidades (métrico o imperial, para el peso de las
-maletas), la tarjeta "Copia de seguridad", interruptor para simular Pro solo en desarrollo e información: versión (de
-`app.config.ts`) y "Política de privacidad", que abre en el navegador la página en español o en
+maletas), la tarjeta "Copia de seguridad", la sección de desarrollo e información: versión (de
+`app.config.ts`, con el commit del build entre paréntesis en las APK de GitHub) y "Política de privacidad", que abre en el navegador la página en español o en
 inglés según el idioma de la app (`apps/android/src/lib/links.ts`).
+
+Sección de desarrollo ("DEV — Herramientas de prueba", bloque ámbar), solo con `__DEV__` o en las
+APK de develop (`apps/android/src/lib/dev-tools.ts`); en las de `main` y las de Play no aparece:
+
+- "Cargar datos de prueba": alerta "¿Borrar todo y cargar los datos de prueba?", que avisa de que se
+  borran todos los viajes, inmersiones y equipo y no se puede deshacer, con "Cancelar" y "Borrar y
+  cargar". Al confirmar, carga el dataset de prueba (p. ej. "Japón: Tokio y Kioto") y vuelve a la
+  pantalla de inicio. Los datos se quedan al cerrar y volver a abrir la app.
+- Interruptor "DEV — Simular plan Pro": con `__DEV__`, en las dos variantes; en las APK de develop,
+  solo en TripPlanner, donde sale activado porque allí Pro está siempre activo, y al apagarlo se ven
+  los límites gratuitos (no deja crear un segundo viaje). La APK de Sub dev no lo lleva, para que no
+  dé Pro gratis. El valor forzado no se guarda: al cerrar la app vuelve el de siempre.
 
 Tarjeta "Copia de seguridad", en las dos variantes (`apps/android/src/backup/`,
 `apps/android/src/components/forms/BackupPasswordModal.tsx`):
