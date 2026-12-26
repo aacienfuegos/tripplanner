@@ -44,7 +44,7 @@ El layout `apps/web/src/app/(app)/layout.tsx` redirige antes de pintar nada: sin
 | `/trips` | `trips/page.tsx` | Barra | Listar viajes; crear viaje |
 | `/trips/new` | `trips/new/page.tsx` | Botón de `/trips` y `/dashboard` | Crear viaje |
 | `/trips/[tripId]` | `trips/[tripId]/page.tsx` | Lista de viajes, panel de inicio, miga de pan | Ver cabecera, cuenta atrás, resumen y cronología; importar con IA; ir a editar |
-| `/trips/[tripId]/edit` | `trips/[tripId]/edit/page.tsx` | Botón Editar de la ficha | Editar el viaje |
+| `/trips/[tripId]/edit` | `trips/[tripId]/edit/page.tsx` | Botón Editar de la ficha | Editar o borrar el viaje (con confirmación; vuelve a `/trips`) |
 | `/trips/[tripId]/flights` | `trips/[tripId]/flights/page.tsx` | Navegación del viaje | CRUD de vuelos |
 | `/trips/[tripId]/accommodations` | `trips/[tripId]/accommodations/page.tsx` | Navegación del viaje | CRUD de alojamientos; encima, "Sugerencias de agentes" si hay pendientes |
 | `/trips/[tripId]/activities` | `trips/[tripId]/activities/page.tsx` | Navegación del viaje | CRUD de actividades; encima, "Sugerencias de agentes" si hay pendientes |
