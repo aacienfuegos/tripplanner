@@ -1,0 +1,262 @@
+name: APK de Android
+
+# Compila las APK de TripPlanner y Sub de develop y main y las publica en las
+# pre-releases apk-develop y apk-main. Ver "APK de Android" en docs/tecnico.md.
+# Sin pull_request: la clave de firma solo la ve el job publicar, en el
+# environment android-firma, que solo admite develop y main.
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: android-apk-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '26'
+
+jobs:
+  build:
+    name: Compilar ${{ matrix.variant }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        variant: [full, dive-public]
+    # app.config.ts se evalúa dos veces (expo prebuild y el empaquetado del JS
+    # dentro de Gradle): las variables van a nivel de job. APP_COMMIT lo añade
+    # un paso a GITHUB_ENV.
+    env:
+      APP_VARIANT: ${{ matrix.variant }}
+      SYNC_ENABLED: 'false'
+      APP_CHANNEL: ${{ github.ref_name }}
+      APP_BUILD_NUMBER: ${{ github.run_number }}
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - name: Solo develop y main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/develop" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Este workflow solo compila develop y main."
+            exit 1
+          fi
+          echo "APP_COMMIT=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      # Sin caché de Gradle: no se arrastra nada de otros runs a un APK que
+      # luego se firma.
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Auditoría de seguridad npm
+        run: node scripts/npm-audit.mjs
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      # La plantilla de prebuild es expo/template.tgz del paquete expo del
+      # lockfile. Se pasa con --template para que expo no caiga a descargar
+      # expo-template-bare-minimum del registry si no la encuentra.
+      - name: expo prebuild
+        working-directory: apps/android
+        run: |
+          plantilla=$(node -p "require.resolve('expo/template.tgz')")
+          echo "Plantilla: $plantilla"
+          tar -xOzf "$plantilla" package/package.json | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(`Plantilla: ${p.name}@${p.version}`)'
+          npx expo prebuild --platform android --no-install --template "$plantilla"
+
+      - name: Gradle assembleRelease
+        working-directory: apps/android/android
+        run: |
+          ./gradlew --version --no-daemon
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Renombrar y mostrar el APK
+        run: |
+          case "$APP_CHANNEL/$APP_VARIANT" in
+            develop/full) nombre=TripPlanner-dev.apk ;;
+            develop/dive-public) nombre=Sub-dev.apk ;;
+            main/full) nombre=TripPlanner.apk ;;
+            main/dive-public) nombre=Sub.apk ;;
+            *) echo "::error::Canal o variante sin nombre de APK."; exit 1 ;;
+          esac
+          mkdir apk
+          mv apps/android/android/app/build/outputs/apk/release/app-release.apk "apk/$nombre"
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          echo "$nombre:"
+          "$bt/aapt2" dump badging "apk/$nombre" | grep -E "^(package|application-label):"
+
+      - name: Subir el APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-${{ matrix.variant }}
+          path: apk/
+          if-no-files-found: error
+          retention-days: 1
+
+  publicar:
+    name: Firmar y publicar
+    needs: build
+    runs-on: ubuntu-latest
+    environment: android-firma
+    permissions:
+      contents: write
+    # Sin checkout ni más acciones que download-artifact. Los secretos solo van
+    # en el env: de los pasos que los usan.
+    steps:
+      - name: Descargar las APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: apk-*
+          path: apks
+          merge-multiple: true
+
+      # Antes de tocar la clave: exactamente los dos ficheros de la rama, con el
+      # package de la tabla y sin sharedUserId. Las cuatro apps comparten firma.
+      # El mismo run: que prueba-comprobacion en la rama del PR (ver PR).
+      - name: Comprobar las APK
+        env:
+          RAMA: ${{ github.ref_name }}
+        run: |
+          set -u
+          case "$RAMA" in
+            develop)
+              f1=Sub-dev.apk; p1=com.aacienfuegos.sub.develop
+              f2=TripPlanner-dev.apk; p2=com.aacienfuegos.tripplanner.develop ;;
+            main)
+              f1=Sub.apk; p1=com.aacienfuegos.sub.main
+              f2=TripPlanner.apk; p2=com.aacienfuegos.tripplanner.main ;;
+            *)
+              echo "::error::La rama no tiene fila en la tabla de APK."
+              exit 1 ;;
+          esac
+          esperado=$(printf '%s\n' "$f1" "$f2" | LC_ALL=C sort)
+          leido=$(find apks -mindepth 1 -printf '%P\n' | LC_ALL=C sort)
+          if [ "$leido" != "$esperado" ]; then
+            echo "::error::El artefacto no trae los dos ficheros de la rama: $(find apks -mindepth 1 -printf '.' | wc -c) entradas."
+            exit 1
+          fi
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          fallo=0
+          for par in "$f1 $p1" "$f2 $p2"; do
+            f=${par% *}; p=${par#* }
+            if ! badging=$("$bt/aapt2" dump badging "apks/$f" 2>/dev/null); then
+              echo "::error::$f: aapt2 no ha podido leerlo."
+              fallo=1; continue
+            fi
+            paquete=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<<"$badging")
+            if [ "$paquete" != "$p" ]; then
+              printf '::error::%s: el package no coincide (esperado %s, leído %q).\n' "$f" "$p" "$paquete"
+              fallo=1; continue
+            fi
+            if ! manifiesto=$("$bt/aapt2" dump xmltree --file AndroidManifest.xml "apks/$f" 2>/dev/null); then
+              echo "::error::$f: aapt2 no ha podido leer el manifiesto."
+              fallo=1; continue
+            fi
+            if grep -q sharedUserId <<<"$manifiesto"; then
+              echo "::error::$f: declara sharedUserId."
+              fallo=1; continue
+            fi
+            echo "$f: package $p, sin sharedUserId."
+          done
+          exit "$fallo"
+
+      - name: Comprobar los secretos
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Faltan los secretos de firma del environment android-firma: ver el paso 0 de \"APK de Android\" en docs/tecnico.md."
+            exit 1
+          fi
+
+      - name: Decodificar el keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/firma.jks"
+
+      - name: Firmar
+        id: firmar
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RAMA: ${{ github.ref_name }}
+        run: |
+          case "$RAMA" in
+            develop) ficheros="TripPlanner-dev.apk Sub-dev.apk" ;;
+            main) ficheros="TripPlanner.apk Sub.apk" ;;
+            *) exit 1 ;;
+          esac
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          mkdir firmadas
+          huellas=""
+          for f in $ficheros; do
+            "$bt/apksigner" sign --ks "$RUNNER_TEMP/firma.jks" --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+              --out "firmadas/$f" "apks/$f"
+            certificado=$("$bt/apksigner" verify --print-certs "firmadas/$f")
+            echo "$f:"
+            grep -E "certificate (DN|SHA-256 digest):" <<<"$certificado"
+            huella=$(sed -n 's/^Signer #1 certificate SHA-256 digest: \([0-9a-f]*\)$/\1/p' <<<"$certificado")
+            if [ -z "$huella" ]; then
+              echo "::error::$f: no se ha podido leer la huella del certificado."
+              exit 1
+            fi
+            if [ -n "$huellas" ] && [ "$huella" != "$huellas" ]; then
+              echo "::error::Las dos APK no tienen la misma huella."
+              exit 1
+            fi
+            huellas=$huella
+          done
+          echo "huella=$huellas" >> "$GITHUB_OUTPUT"
+
+      - name: Borrar el keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firma.jks"
+
+      - name: Publicar la pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RAMA: ${{ github.ref_name }}
+          HUELLA: ${{ steps.firmar.outputs.huella }}
+        run: |
+          case "$RAMA" in
+            develop) ficheros=(firmadas/TripPlanner-dev.apk firmadas/Sub-dev.apk) ;;
+            main) ficheros=(firmadas/TripPlanner.apk firmadas/Sub.apk) ;;
+            *) exit 1 ;;
+          esac
+          etiqueta="apk-$RAMA"
+          {
+            echo "Commit: [$GITHUB_SHA]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA)"
+            echo
+            echo "Build: $(date -u '+%Y-%m-%d %H:%M') UTC, [run $GITHUB_RUN_NUMBER]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            echo
+            echo "Huella SHA-256 del certificado: \`$HUELLA\`"
+          } > notas.md
+          if gh release view "$etiqueta" > /dev/null 2>&1; then
+            gh release delete "$etiqueta" --yes --cleanup-tag
+          fi
+          gh release create "$etiqueta" "${ficheros[@]}" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --latest=false \
+            --title "$RAMA 1.0.$GITHUB_RUN_NUMBER (${GITHUB_SHA::7})" \
+            --notes-file notas.md
