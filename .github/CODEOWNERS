@@ -14,7 +14,10 @@ AGENTS.md @aacienfuegos
 .env @aacienfuegos
 .vscode/ @aacienfuegos
 
-# Gate de npm audit, sus excepciones y la configuración de npm
+# Gates de npm audit y de Trivy, sus excepciones y la configuración de npm
 /scripts/npm-audit.mjs @aacienfuegos
 /scripts/audit-exceptions.json @aacienfuegos
+/.trivyignore @aacienfuegos
+/.trivyignore.yaml @aacienfuegos
+/trivy.yaml @aacienfuegos
 .npmrc @aacienfuegos
