@@ -140,8 +140,10 @@ apps/web/
 # Infraestructura (en la raíz del monorepo)
 .github/workflows/
 ├── ci.yml                  # PRs a develop/main: type check, tests, audit, build, smoke test
+├── hotfix.yml              # PRs hotfix/* a main: construye, prueba y publica :hotfix-<árbol>
 ├── deploy-staging.yml      # Push a develop → build + push ghcr.io/.../tripplanner:staging
-└── deploy-production.yml   # Push a main → build + push ghcr.io/.../tripplanner:latest
+└── deploy-production.yml   # Push a main → promueve la imagen del hotfix o la construye y prueba (:latest)
+.github/actions/probar-imagen/  # Arranca una imagen y le pasa Trivy y las e2e
 docker/
 ├── entrypoint.sh           # Prod: prisma migrate deploy + next start (WORKDIR=/app/apps/web)
 └── entrypoint.dev.sh       # Dev: prisma generate + migrate + next dev
@@ -462,6 +464,7 @@ feat/nombre-N  ──PR──►  develop  ──PR──►  main
 |---|---|
 | `feat/*` → `develop` | **Squash** |
 | `develop` → `main` (release) | **Merge commit** |
+| `hotfix/*` → `main` (ver "Hotfix") | **Squash** |
 | `main` → `develop` (tras un hotfix o cherry-pick en main) | **Merge commit** |
 
 Squash en las features mantiene `develop` a un commit por feature. En los PRs entre
@@ -474,6 +477,29 @@ siguiente no puede entrar en conflicto.
 
 Corolario: si algo entra directo en `main` (hotfix, cherry-pick), devolverlo a
 `develop` con un PR `main → develop` **en el momento**, no "cuando toque".
+
+### Hotfix
+
+Para un arreglo urgente de seguridad en producción cuando `develop` lleva cambios sin soltar. Si
+`develop` es igual a `main`, el arreglo va a `develop` y se suelta como una release normal.
+
+- **Rama y PR.** `hotfix/<nombre>-<N>` desde `origin/main`, con PR a `main` en borrador. Antes de
+  mergear, la rama tiene que estar sobre la cabeza de `main`: si no, el árbol cambia y la imagen
+  probada no se promueve.
+- **Qué entra.** El arreglo mínimo (la imagen base, la dependencia afectada o el parche), las
+  excepciones temporales de `scripts/audit-exceptions.json` que pidan los gates de `main`, con
+  caducidad de cinco semanas como mucho, y la línea de `docs/` que cambie. Cada hotfix cambia
+  `scripts/hotfix-comprobar.sh` para exigir sobre la imagen la versión corregida o que cada entrada
+  vulnerable esté cerrada.
+- **Qué no entra.** Otras actualizaciones, features, refactors y cambios de esquema. Si el arreglo
+  exige una migración, lo dice su plan y lo acepta Andrés.
+- **Qué hace la CI.** `hotfix.yml` construye la imagen, la prueba (Trivy, arranque real y e2e) y la
+  publica como `:hotfix-<árbol>`. Al mergear, `deploy-production.yml` promueve ese mismo digest a
+  `latest` si el árbol de `main` es el mismo; si no, construye otra y la prueba en el mismo run. No
+  se despliega sin ese run en verde. Detalle en `docs/tecnico.md`, "Despliegue".
+- **Vuelta a `develop`, el mismo día.** Rama `sync/main-a-develop-<N>` desde `origin/develop`,
+  `git merge origin/main` sin rebase, fuera las excepciones que `develop` ya no necesite, y PR a
+  `develop` con merge commit.
 
 ### Pasos para cada feature (web)
 
