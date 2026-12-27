@@ -1,4 +1,5 @@
-FROM node:26-alpine AS base
+# node:26-alpine (Node 26.15.1) del 2026-12-17. Lo actualiza Dependabot (docker).
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS base
 # python3/make/g++: solo para las etapas de build (builder y prod-deps).
 # better-sqlite3 (import de Diving Log, #169) trae binarios precompilados pero
 # npm igualmente invoca node-gyp en el install de este paquete concreto — sin
@@ -42,7 +43,7 @@ RUN npm ci --omit=dev
 # ── Runtime stage ────────────────────────────────────────────────────────────
 # Sin python3/make/g++: nada compila en ejecución, y python3 arrastra libexpat y
 # otros paquetes que el gate de Trivy acaba encontrando con CVE.
-FROM node:26-alpine AS runtime-base
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runtime-base
 RUN apk upgrade --no-cache && apk add --no-cache libc6-compat
 
 # WORKDIR inside apps/web so next start, prisma, etc. resolve correctly
