@@ -334,4 +334,17 @@ si el commit de su certificado tiene el mismo árbol que `main` y si vuelve a pa
 eso falla, la construye como en cualquier release, el resumen del run dice el motivo y `probar` le pasa
 la misma acción por su digest.
 
-Ver `CLAUDE.md`, secciones "Entornos web" y "Estrategia de ramas".
+**Atestación de la imagen de producción.** En `deploy-production.yml`, el trabajo `atestar` firma con
+`actions/attest` el digest que ha quedado en `latest`, el promovido o el que ha dado el `docker push`, y
+sube la atestación a GitHub y a `ghcr.io`. Si la imagen se ha construido ahí, espera a que pase `probar`.
+Es el único trabajo con `id-token: write` y no lleva `checkout` ni ejecuta nada del repo o de la imagen.
+La imagen de staging no se atesta. Para comprobar un digest antes de desplegarlo:
+
+```bash
+gh attestation verify oci://ghcr.io/aacienfuegos/tripplanner@sha256:<digest> \
+  --repo aacienfuegos/tripplanner \
+  --signer-workflow aacienfuegos/tripplanner/.github/workflows/deploy-production.yml \
+  --source-ref refs/heads/main
+```
+
+Entornos y ramas: `CLAUDE.md`, secciones "Entornos web", "Estrategia de ramas" y "Hotfix".
