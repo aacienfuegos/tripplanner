@@ -1,0 +1,24 @@
+# GHSA-ghv9-86vm-4v8m cross-spawn: apps/web -> prisma -> @prisma/dev -> foreground-child (en la imagen); eslint, execa, patch-package, @expo/spawn-async, @react-native/debugger-shell (fuera). Temporal, solo en main para el hotfix de Node (CIE-2238).
+CVE-2026-137199 exp:2027-01-31
+GHSA-ghv9-86vm-4v8m exp:2027-01-31
+# GHSA-m6qr-m48x-3xhh cross-spawn: apps/web -> prisma -> @prisma/dev -> foreground-child (en la imagen); eslint, execa, patch-package, @expo/spawn-async, @react-native/debugger-shell (fuera). Temporal, solo en main para el hotfix de Node (CIE-2238).
+CVE-2026-137198 exp:2027-01-31
+GHSA-m6qr-m48x-3xhh exp:2027-01-31
+# GHSA-w3gc-668g-rf8f cross-spawn: apps/web -> prisma -> @prisma/dev -> foreground-child (en la imagen); eslint, execa, patch-package, @expo/spawn-async, @react-native/debugger-shell (fuera). Temporal, solo en main para el hotfix de Node (CIE-2238).
+CVE-2026-137197 exp:2027-01-31
+GHSA-w3gc-668g-rf8f exp:2027-01-31
+# GHSA-42h4-gpjh-8xhf domutils: apps/android -> react-native-svg -> css-select (no entra en la imagen). Temporal, solo en main para el hotfix de Node (CIE-2238).
+CVE-2026-145165 exp:2027-01-31
+GHSA-42h4-gpjh-8xhf exp:2027-01-31
+# GHSA-67qx-9g9r-35qr domutils: apps/android -> react-native-svg -> css-select (no entra en la imagen). Temporal, solo en main para el hotfix de Node (CIE-2238).
+CVE-2026-145164 exp:2027-01-31
+GHSA-67qx-9g9r-35qr exp:2027-01-31
+# GHSA-7589-6fvf-x4pw effect: apps/web -> prisma -> @prisma/config (en la imagen); peer opcional de @hookform/resolvers. Temporal, solo en main para el hotfix de Node (CIE-2238).
+CVE-2026-121707 exp:2027-01-31
+GHSA-7589-6fvf-x4pw exp:2027-01-31
+# GHSA-f763-mv98-7rv9 mysql2: apps/web -> prisma (en la imagen). Temporal, solo en main para el hotfix de Node (CIE-2238).
+CVE-2026-139877 exp:2027-01-31
+GHSA-f763-mv98-7rv9 exp:2027-01-31
+# GHSA-37g9-w4hg-h9qr ws: apps/web -> @prisma/adapter-libsql y @libsql/client -> @libsql/hrana-client -> @libsql/isomorphic-ws (en la imagen); @expo/cli, happy-dom, react-native, metro, react-devtools-core (fuera). Temporal, solo en main para el hotfix de Node (CIE-2238).
+CVE-2026-140009 exp:2027-01-31
+GHSA-37g9-w4hg-h9qr exp:2027-01-31
