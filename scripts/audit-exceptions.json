@@ -54,6 +54,12 @@
     "reason": "Temporal, solo en main para el hotfix de Node (CIE-2238): mysql2 3.24.4 entra en la imagen de ejecución por apps/web -> prisma, que lo fija en versión exacta. No es explotable ahí: la CLI de prisma solo lo carga con import(\"mysql2/promise\") en prisma studio, con una URL mysql://, y la imagen solo ejecuta prisma migrate deploy; el aviso exige además un servidor MySQL en modo NO_BACKSLASH_ESCAPES, y la base de datos es PostgreSQL (@prisma/adapter-pg), sin ningún MySQL. Corregido en develop (mysql2 3.27.0); sale con la release."
   },
   {
+    "id": "GHSA-p4f5-76q4-ffq7",
+    "package": "vite",
+    "expires": "2027-01-31",
+    "reason": "Temporal, solo en main para el hotfix de Node (CIE-2238): vite 8.3.4 solo lo trae apps/web como devDependency (lo piden también vitest 4.1.11, @vitest/mocker y @vitejs/plugin-react, de desarrollo). No entra en la imagen de ejecución (prod-deps instala con --omit=dev la raíz, packages/shared y apps/web, y el lockfile lo marca dev). Tampoco es explotable fuera de ella: el aviso exige el servidor de desarrollo de Vite expuesto a la red (--host o server.host), y el repo no lo arranca nunca: el servidor de desarrollo de la web es next dev, y vitest run (test) y vitest (test:watch), sin --ui ni --api, crean el servidor de Vite en middlewareMode sin llamar a listen() (resolveApiServerConfig de vitest 4.1.11). Corregido en develop (vite 8.4.1); sale con la release."
+  },
+  {
     "id": "GHSA-37g9-w4hg-h9qr",
     "package": "ws",
     "expires": "2027-01-31",

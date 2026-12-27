@@ -19,6 +19,9 @@ GHSA-7589-6fvf-x4pw exp:2027-01-31
 # GHSA-f763-mv98-7rv9 mysql2: apps/web -> prisma (en la imagen). Temporal, solo en main para el hotfix de Node (CIE-2238).
 CVE-2026-139877 exp:2027-01-31
 GHSA-f763-mv98-7rv9 exp:2027-01-31
+# GHSA-p4f5-76q4-ffq7 vite: apps/web (devDependency), vitest, @vitest/mocker, @vitejs/plugin-react (no entra en la imagen). Temporal, solo en main para el hotfix de Node (CIE-2238).
+CVE-2026-140097 exp:2027-01-31
+GHSA-p4f5-76q4-ffq7 exp:2027-01-31
 # GHSA-37g9-w4hg-h9qr ws: apps/web -> @prisma/adapter-libsql y @libsql/client -> @libsql/hrana-client -> @libsql/isomorphic-ws (en la imagen); @expo/cli, happy-dom, react-native, metro, react-devtools-core (fuera). Temporal, solo en main para el hotfix de Node (CIE-2238).
 CVE-2026-140009 exp:2027-01-31
 GHSA-37g9-w4hg-h9qr exp:2027-01-31
