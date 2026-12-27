@@ -10,59 +10,5 @@
     "package": "zod",
     "expires": "2027-01-22",
     "reason": "Sin versión corregida en 3.x (el aviso cubre <4.6.6). Solo queda la copia 3.25.76 anidada en @expo/cli (todas sus versiones piden ^3.25.76), CLI de desarrollo que no valida entrada de usuarios de la web. La zod de la raíz, la de la web, Android y packages/shared, va en 4.6.7, y los tres package.json piden ^4.6.7."
-  },
-  {
-    "id": "GHSA-ghv9-86vm-4v8m",
-    "package": "cross-spawn",
-    "expires": "2027-01-31",
-    "reason": "Temporal, solo en main para el hotfix de Node (CIE-2238): cross-spawn 7.0.6 entra en la imagen de ejecución por apps/web -> prisma -> @prisma/dev -> foreground-child (fuera de ella lo traen eslint, execa y patch-package, de desarrollo, y @expo/spawn-async y @react-native/debugger-shell, de Android). No es explotable ahí: el aviso solo afecta a Windows, donde cross-spawn reescribe el comando para cmd.exe; en Linux, parseNonShell() de lib/parse.js devuelve el comando sin tocarlo, y la imagen es node:26-alpine. Corregido en develop (cross-spawn 7.1.2); sale con la release."
-  },
-  {
-    "id": "GHSA-m6qr-m48x-3xhh",
-    "package": "cross-spawn",
-    "expires": "2027-01-31",
-    "reason": "Temporal, solo en main para el hotfix de Node (CIE-2238): cross-spawn 7.0.6 entra en la imagen de ejecución por apps/web -> prisma -> @prisma/dev -> foreground-child (fuera de ella lo traen eslint, execa y patch-package, de desarrollo, y @expo/spawn-async y @react-native/debugger-shell, de Android). No es explotable ahí: el aviso solo afecta a Windows, donde cross-spawn reescribe el comando para cmd.exe; en Linux, parseNonShell() de lib/parse.js devuelve el comando sin tocarlo, y la imagen es node:26-alpine. Corregido en develop (cross-spawn 7.1.2); sale con la release."
-  },
-  {
-    "id": "GHSA-w3gc-668g-rf8f",
-    "package": "cross-spawn",
-    "expires": "2027-01-31",
-    "reason": "Temporal, solo en main para el hotfix de Node (CIE-2238): cross-spawn 7.0.6 entra en la imagen de ejecución por apps/web -> prisma -> @prisma/dev -> foreground-child (fuera de ella lo traen eslint, execa y patch-package, de desarrollo, y @expo/spawn-async y @react-native/debugger-shell, de Android). No es explotable ahí: el aviso solo afecta a Windows, donde cross-spawn reescribe el comando para cmd.exe; en Linux, parseNonShell() de lib/parse.js devuelve el comando sin tocarlo, y la imagen es node:26-alpine. Corregido en develop (cross-spawn 7.1.2); sale con la release."
-  },
-  {
-    "id": "GHSA-42h4-gpjh-8xhf",
-    "package": "domutils",
-    "expires": "2027-01-31",
-    "reason": "Temporal, solo en main para el hotfix de Node (CIE-2238): domutils 3.2.2 solo lo trae apps/android -> react-native-svg -> css-select. No entra en la imagen de ejecución (prod-deps instala con --omit=dev la raíz, packages/shared y apps/web, y no está en la capa de node_modules de la imagen publicada sha256:137111f1), así que ahí no es explotable. Corregido en develop (domutils 4.1.2); sale con la release."
-  },
-  {
-    "id": "GHSA-67qx-9g9r-35qr",
-    "package": "domutils",
-    "expires": "2027-01-31",
-    "reason": "Temporal, solo en main para el hotfix de Node (CIE-2238): domutils 3.2.2 solo lo trae apps/android -> react-native-svg -> css-select. No entra en la imagen de ejecución (prod-deps instala con --omit=dev la raíz, packages/shared y apps/web, y no está en la capa de node_modules de la imagen publicada sha256:137111f1), así que ahí no es explotable. Corregido en develop (domutils 4.1.2); sale con la release."
-  },
-  {
-    "id": "GHSA-7589-6fvf-x4pw",
-    "package": "effect",
-    "expires": "2027-01-31",
-    "reason": "Temporal, solo en main para el hotfix de Node (CIE-2238): effect 3.20.0 entra en la imagen de ejecución por apps/web -> prisma -> @prisma/config (además es peer opcional de @hookform/resolvers, que la web no importa). No es explotable ahí: el ReDoS está en la regex que compila Schema.TemplateLiteral, y @prisma/config 7.10.1 no la usa (solo Struct, String, NonEmptyString, Array, Boolean, NullOr, Any, optional y mutable). En la imagen solo lo carga prisma migrate deploy desde el entrypoint, sobre el prisma.config.ts del repo y DATABASE_URL, sin entrada externa; el servidor de Next no lo carga (@prisma/client no depende de él). Corregido en develop (effect 3.22.4); sale con la release."
-  },
-  {
-    "id": "GHSA-f763-mv98-7rv9",
-    "package": "mysql2",
-    "expires": "2027-01-31",
-    "reason": "Temporal, solo en main para el hotfix de Node (CIE-2238): mysql2 3.24.4 entra en la imagen de ejecución por apps/web -> prisma, que lo fija en versión exacta. No es explotable ahí: la CLI de prisma solo lo carga con import(\"mysql2/promise\") en prisma studio, con una URL mysql://, y la imagen solo ejecuta prisma migrate deploy; el aviso exige además un servidor MySQL en modo NO_BACKSLASH_ESCAPES, y la base de datos es PostgreSQL (@prisma/adapter-pg), sin ningún MySQL. Corregido en develop (mysql2 3.27.0); sale con la release."
-  },
-  {
-    "id": "GHSA-p4f5-76q4-ffq7",
-    "package": "vite",
-    "expires": "2027-01-31",
-    "reason": "Temporal, solo en main para el hotfix de Node (CIE-2238): vite 8.3.4 solo lo trae apps/web como devDependency (lo piden también vitest 4.1.11, @vitest/mocker y @vitejs/plugin-react, de desarrollo). No entra en la imagen de ejecución (prod-deps instala con --omit=dev la raíz, packages/shared y apps/web, y el lockfile lo marca dev). Tampoco es explotable fuera de ella: el aviso exige el servidor de desarrollo de Vite expuesto a la red (--host o server.host), y el repo no lo arranca nunca: el servidor de desarrollo de la web es next dev, y vitest run (test) y vitest (test:watch), sin --ui ni --api, crean el servidor de Vite en middlewareMode sin llamar a listen() (resolveApiServerConfig de vitest 4.1.11). Corregido en develop (vite 8.4.1); sale con la release."
-  },
-  {
-    "id": "GHSA-37g9-w4hg-h9qr",
-    "package": "ws",
-    "expires": "2027-01-31",
-    "reason": "Temporal, solo en main para el hotfix de Node (CIE-2238): ws 8.21.2 entra en la imagen de ejecución por apps/web -> @prisma/adapter-libsql y @libsql/client -> @libsql/hrana-client -> @libsql/isomorphic-ws (fuera de ella, 8.21.2 por @expo/cli y happy-dom, y 7.5.13 por react-native, metro y react-devtools-core, de Android y de desarrollo). No es explotable ahí: ningún código de apps/web ni de packages/shared importa @libsql/client ni @prisma/adapter-libsql (la base de datos es PostgreSQL con @prisma/adapter-pg) y nada más de la imagen pide ws, así que no se carga; y el DoS de los pong automáticos lo provoca el otro extremo de una conexión WebSocket, que libsql solo abriría hacia una URL de la configuración. Corregido en develop (ws 8.23.1 y 7.5.14); sale con la release."
   }
 ]
