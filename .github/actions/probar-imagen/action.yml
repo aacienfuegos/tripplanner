@@ -1,0 +1,96 @@
+name: Probar imagen
+description: >-
+  Trivy, arranque con el entrypoint real, scripts/hotfix-comprobar.sh y las e2e contra una imagen ya
+  construida. Necesita el checkout hecho y un Postgres 16 vacío en localhost:5432 con usuario,
+  contraseña y base "tripplanner" (el servicio del trabajo).
+
+inputs:
+  imagen:
+    description: Referencia de la imagen, local o de ghcr.io
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Instalar Trivy v0.71.0
+      shell: bash
+      run: |
+        TRIVY_SHA256="30a3d22b23f88c233f1658f562fb477cae3b3e8b4761109d515b7698daf85814"
+        wget -q "https://github.com/aquasecurity/trivy/releases/download/v0.71.0/trivy_0.71.0_Linux-64bit.tar.gz" \
+          -O /tmp/trivy.tar.gz
+        echo "${TRIVY_SHA256}  /tmp/trivy.tar.gz" | sha256sum -c -
+        tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy
+
+    - name: Trivy — informe completo (incluye CVEs sin fix disponible, no bloquea)
+      shell: bash
+      env:
+        IMAGEN: ${{ inputs.imagen }}
+      run: trivy image --exit-code 0 --severity HIGH,CRITICAL --vuln-type os,library "$IMAGEN"
+
+    - name: Scan de seguridad con Trivy (gate)
+      shell: bash
+      env:
+        IMAGEN: ${{ inputs.imagen }}
+      run: trivy image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --vuln-type os,library "$IMAGEN"
+
+    - name: Setup Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '26'
+        cache: 'npm'
+
+    - name: Auditoría de seguridad npm
+      shell: bash
+      run: node scripts/npm-audit.mjs
+
+    - name: Instalar dependencias
+      shell: bash
+      run: npm ci
+
+    # --no-install, por lo mismo que en ci.yml: que npx no baje otro Playwright.
+    - name: Instalar Chromium de Playwright
+      shell: bash
+      working-directory: apps/web
+      run: npx --no-install playwright install --with-deps chromium
+
+    - name: Arrancar la imagen
+      shell: bash
+      env:
+        IMAGEN: ${{ inputs.imagen }}
+      run: '"$GITHUB_ACTION_PATH/arrancar.sh" "$IMAGEN"'
+
+    - name: Comprobar el arreglo
+      shell: bash
+      env:
+        IMAGEN: ${{ inputs.imagen }}
+      run: scripts/hotfix-comprobar.sh "$IMAGEN" http://localhost:3000
+
+    # Los mismos valores públicos que recibe el contenedor en arrancar.sh.
+    - name: Pruebas e2e contra la imagen
+      id: e2e
+      shell: bash
+      working-directory: apps/web
+      run: npm run test:e2e
+      env:
+        E2E_EXTERNAL_SERVER: "true"
+        DATABASE_URL: postgresql://tripplanner:tripplanner@localhost:5432/tripplanner
+        AUTH_SECRET: ci-placeholder
+        DEV_ADMIN_EMAIL: admin@dev.local
+        DEV_ADMIN_PASSWORD: e2e-solo-ci
+        DEV_TESTER_PASSWORD: e2e-tester-solo-ci
+
+    - name: Registro del contenedor
+      if: ${{ always() }}
+      shell: bash
+      run: docker logs tripplanner-prueba || true
+
+    - name: Subir artefactos de las e2e
+      if: ${{ !cancelled() && steps.e2e.outcome != 'skipped' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: e2e-imagen
+        path: |
+          apps/web/playwright-report/
+          apps/web/test-results/
+        retention-days: 14
+        if-no-files-found: error
