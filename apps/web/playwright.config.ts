@@ -22,11 +22,16 @@ export default defineConfig({
     serviceWorkers: "block",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
-    command: "npm run start",
-    url: "http://localhost:3000",
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-    stdout: "pipe",
-  },
+  // Con E2E_EXTERNAL_SERVER=true las pruebas van contra lo que ya responda en el puerto 3000: la
+  // imagen Docker, en .github/actions/probar-imagen.
+  webServer:
+    process.env.E2E_EXTERNAL_SERVER === "true"
+      ? undefined
+      : {
+          command: "npm run start",
+          url: "http://localhost:3000",
+          reuseExistingServer: !process.env.CI,
+          timeout: 120_000,
+          stdout: "pipe",
+        },
 });
