@@ -319,7 +319,8 @@ repo, con tres trabajos:
   capa sin revisar acabaría en la imagen que se promueve.
 - *Probar* (`contents: read`): comprueba el sha256, carga la imagen y le pasa
   `.github/actions/probar-imagen/`: Trivy, el contenedor con su entrypoint real contra el Postgres del
-  trabajo, `scripts/hotfix-comprobar.sh` y las e2e.
+  trabajo, `scripts/hotfix-comprobar.sh` y las e2e. Tampoco usa cachés: su resultado decide si la
+  imagen se publica.
 - *Publicar*: comprueba el sha256, sube `ghcr.io/aacienfuegos/tripplanner:hotfix-<árbol>` y atesta su
   digest. No lleva `checkout` ni ejecuta nada del repo o de la imagen. `<árbol>` es
   `git rev-parse HEAD^{tree}` de lo construido, que en un PR es la mezcla de prueba.

@@ -33,11 +33,13 @@ runs:
         IMAGEN: ${{ inputs.imagen }}
       run: trivy image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --vuln-type os,library "$IMAGEN"
 
+    # Sin caché a propósito: la de un PR la escriben también sus commits anteriores, y con una
+    # manipulada estas pruebas, que deciden si se publica la imagen, podrían dar verde en falso.
     - name: Setup Node.js
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '26'
-        cache: 'npm'
+        package-manager-cache: false
 
     - name: Auditoría de seguridad npm
       shell: bash
