@@ -89,3 +89,15 @@ base de datos de Android depende de `country-names.ts` en su migración 7
 ## Despliegue
 
 Ver `CLAUDE.md`, secciones "Entornos web" y "Estrategia de ramas".
+
+**Atestación de la imagen de producción.** En `deploy-production.yml`, el trabajo `atestar` firma con
+`actions/attest` el digest que ha dado el `docker push` de `latest` y sube la atestación a GitHub y a
+`ghcr.io`. Es el único trabajo con `id-token: write` y no lleva `checkout` ni ejecuta nada del repo o de la
+imagen. La imagen de staging no se atesta. Para comprobar un digest antes de desplegarlo:
+
+```bash
+gh attestation verify oci://ghcr.io/aacienfuegos/tripplanner@sha256:<digest> \
+  --repo aacienfuegos/tripplanner \
+  --signer-workflow aacienfuegos/tripplanner/.github/workflows/deploy-production.yml \
+  --source-ref refs/heads/main
+```
