@@ -293,15 +293,58 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   `AUTH_SECRET: ci-placeholder` son públicos: están en el repo. `DEV_TESTER_PASSWORD` va también en
   el paso del smoke test del seed, para que cree al usuario de pruebas. Solo valen para la CI y en local; el `.env` de staging, el único con `ALLOW_DEV_LOGIN`,
   lleva otros.
+- Contra una imagen Docker: con `E2E_EXTERNAL_SERVER=true`, Playwright no arranca `next start` y las
+  pruebas van contra lo que ya responda en `http://localhost:3000`. Lo usa la acción
+  `.github/actions/probar-imagen/` (ver "Despliegue"), que siembra con `SEED_ON_BOOT` y deja el
+  artefacto `e2e-imagen`. Sus variables son las mismas de `ci.yml`: si cambian allí, cambian en
+  `action.yml` y en `arrancar.sh`.
 - Qué se corta: en el navegador, la fixture de `e2e/support/fixtures.ts` aborta todo lo que no
   vaya a `http://localhost:3000` y la prueba falla si lo abortado no está en `ALLOWED_BLOCKED_HOSTS`
   (`e2e/support/network.ts`, las dos de teselas). Desde el servidor, en la CI, el paso "Cortar
   terceros en el servidor" resuelve a `127.0.0.1` y `::1` Nominatim, `open.er-api.com`, Resend y las
-  teselas; en local ese corte no existe y el servidor sí sale a esos orígenes.
+  teselas; en local ese corte no existe y el servidor sí sale a esos orígenes. Contra una imagen, el
+  corte va dentro del contenedor (`--add-host` en `arrancar.sh`), porque el `/etc/hosts` del runner no
+  le llega, y `terceros-cortados.cjs` lo comprueba desde dentro.
 - Qué deja la CI: el artefacto `e2e` del run, 14 días, con el informe HTML (`playwright-report/`)
   y las capturas (`test-results/`) siempre, y trazas y vídeo solo de las pruebas que fallan. Lleva
   solo datos del seed y los ficticios de las pruebas (prefijo `E2E`, emails `@example.test`).
 
 ## Despliegue
 
-Ver `CLAUDE.md`, secciones "Entornos web" y "Estrategia de ramas".
+**Imagen de un hotfix.** `hotfix.yml` corre en los PR a `main` desde una rama `hotfix/*` del mismo
+repo, con tres trabajos:
+
+- *Construir* (`contents: read`): el gate de `npm audit`, el build y la imagen como artefacto, con su
+  sha256. No usa la caché de capas: la de un PR la escriben también sus commits anteriores, y una
+  capa sin revisar acabaría en la imagen que se promueve.
+- *Probar* (`contents: read`): comprueba el sha256, carga la imagen y le pasa
+  `.github/actions/probar-imagen/`: Trivy, el contenedor con su entrypoint real contra el Postgres del
+  trabajo, `scripts/hotfix-comprobar.sh` y las e2e. Tampoco usa cachés: su resultado decide si la
+  imagen se publica.
+- *Publicar*: comprueba el sha256, sube `ghcr.io/aacienfuegos/tripplanner:hotfix-<árbol>` y atesta su
+  digest. No lleva `checkout` ni ejecuta nada del repo o de la imagen. `<árbol>` es
+  `git rev-parse HEAD^{tree}` de lo construido, que en un PR es la mezcla de prueba.
+
+A mano (Actions, "Hotfix", "Run workflow"): sin `digest`, el circuito entero sobre la rama elegida;
+con uno, solo *Probar* sobre esa imagen ya publicada.
+
+**Imagen de producción.** En el push a `main`, `deploy-production.yml` busca `:hotfix-<árbol de main>`
+(trabajo `buscar`). La promueve a `latest`, por digest y sin reconstruir, solo si la firmó `hotfix.yml`,
+si el commit de su certificado tiene el mismo árbol que `main` y si vuelve a pasar Trivy. Si algo de
+eso falla, la construye como en cualquier release, el resumen del run dice el motivo y `probar` le pasa
+la misma acción por su digest.
+
+**Atestación de la imagen de producción.** En `deploy-production.yml`, el trabajo `atestar` firma con
+`actions/attest` el digest que ha quedado en `latest`, el promovido o el que ha dado el `docker push`, y
+sube la atestación a GitHub y a `ghcr.io`. Si la imagen se ha construido ahí, espera a que pase `probar`.
+Es el único trabajo con `id-token: write` y no lleva `checkout` ni ejecuta nada del repo o de la imagen.
+La imagen de staging no se atesta. Para comprobar un digest antes de desplegarlo:
+
+```bash
+gh attestation verify oci://ghcr.io/aacienfuegos/tripplanner@sha256:<digest> \
+  --repo aacienfuegos/tripplanner \
+  --signer-workflow aacienfuegos/tripplanner/.github/workflows/deploy-production.yml \
+  --source-ref refs/heads/main
+```
+
+Entornos y ramas: `CLAUDE.md`, secciones "Entornos web", "Estrategia de ramas" y "Hotfix".

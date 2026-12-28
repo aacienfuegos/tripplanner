@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -47,20 +47,147 @@ jobs:
         working-directory: apps/web
         run: npm test
 
+  # Sin checkout: decide si la imagen de un hotfix ya probado vale para este árbol. Si algo falla,
+  # no da digest y `build` construye como siempre.
+  buscar:
+    name: Buscar imagen de hotfix ya probada
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: read
+    outputs:
+      digest: ${{ steps.decidir.outputs.digest }}
+    steps:
+      - name: Resolver y verificar
+        id: imagen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGEN: ghcr.io/aacienfuegos/tripplanner
+        run: |
+          set -o pipefail
+          construir() {
+            echo "Se construye la imagen: $1." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          arbol_de() {
+            local arbol
+            arbol=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$1" --jq .tree.sha) || return 1
+            [[ "$arbol" =~ ^[0-9a-f]{40}$ ]] && echo "$arbol"
+          }
+
+          arbol=$(arbol_de "$GITHUB_SHA") || construir "la API no ha dado el árbol de $GITHUB_SHA"
+
+          # La etiqueta se lee una sola vez; desde aquí, solo el digest.
+          digest=$(docker buildx imagetools inspect "$IMAGEN:hotfix-$arbol" --format '{{.Manifest.Digest}}') \
+            || construir "no se ha podido leer una imagen hotfix-$arbol"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] \
+            || construir "hotfix-$arbol no da un digest válido"
+
+          commits=$(gh attestation verify "oci://$IMAGEN@$digest" \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/hotfix.yml" \
+            --format json \
+            | jq -r '.[].verificationResult.signature.certificate.sourceRepositoryDigest' | sort -u) \
+            || construir "la atestación de $digest no verifica"
+
+          # El commit sale del certificado, que el workflow que firma no puede falsear; la etiqueta sí.
+          motivo="ninguna atestación de $digest es del árbol $arbol"
+          while read -r commit; do
+            [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || continue
+            otro=$(arbol_de "$commit") || { motivo="la API no ha dado el árbol de $commit"; continue; }
+            if [[ "$otro" == "$arbol" ]]; then
+              echo "digest=$digest" >> "$GITHUB_OUTPUT"
+              echo "Verificada $digest, construida desde $commit con el árbol $arbol"
+              exit 0
+            fi
+          done <<< "$commits"
+          construir "$motivo"
+
+      # Otra vez, porque puede haber CVE nuevos desde que se probó.
+      - name: Scan de seguridad con Trivy (gate)
+        id: trivy
+        if: ${{ steps.imagen.outputs.digest != '' }}
+        continue-on-error: true
+        env:
+          IMAGEN: ghcr.io/aacienfuegos/tripplanner@${{ steps.imagen.outputs.digest }}
+        run: |
+          TRIVY_SHA256="30a3d22b23f88c233f1658f562fb477cae3b3e8b4761109d515b7698daf85814"
+          wget -q "https://github.com/aquasecurity/trivy/releases/download/v0.71.0/trivy_0.71.0_Linux-64bit.tar.gz" \
+            -O /tmp/trivy.tar.gz
+          echo "${TRIVY_SHA256}  /tmp/trivy.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy
+          trivy image \
+            --exit-code 1 \
+            --ignore-unfixed \
+            --severity HIGH,CRITICAL \
+            --vuln-type os,library \
+            "$IMAGEN"
+
+      - name: Decidir
+        id: decidir
+        if: ${{ steps.imagen.outputs.digest != '' }}
+        env:
+          DIGEST: ${{ steps.imagen.outputs.digest }}
+          TRIVY: ${{ steps.trivy.outcome }}
+        run: |
+          if [[ "$TRIVY" == success ]]; then
+            echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+            echo "Se promueve la imagen ya probada: \`$DIGEST\`." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Se construye la imagen: Trivy no ha pasado sobre \`$DIGEST\`." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  promover:
+    name: Promover imagen de hotfix a producción
+    needs: [checks, buscar]
+    if: ${{ needs.buscar.outputs.digest != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    outputs:
+      digest: ${{ steps.promover.outputs.digest }}
+    steps:
+      - name: Login a ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Sin --prefer-index=false, buildx envuelve la imagen en un índice nuevo y cambia el digest.
+      - name: Promover
+        id: promover
+        env:
+          IMAGEN: ghcr.io/aacienfuegos/tripplanner
+          DIGEST: ${{ needs.buscar.outputs.digest }}
+        run: |
+          docker buildx imagetools create --prefer-index=false --tag "$IMAGEN:latest" "$IMAGEN@$DIGEST"
+          latest=$(docker buildx imagetools inspect "$IMAGEN:latest" --format '{{.Manifest.Digest}}')
+          if [[ "$latest" != "$DIGEST" ]]; then
+            echo "::error::latest da $latest y se había promovido $DIGEST"
+            exit 1
+          fi
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build, scan y push imagen producción
-    needs: checks
+    needs: [checks, buscar]
+    if: >-
+      ${{ !cancelled() && needs.checks.result == 'success'
+      && (needs.buscar.result != 'success' || needs.buscar.outputs.digest == '') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Login a ghcr.io
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -107,4 +234,69 @@ jobs:
             ghcr.io/aacienfuegos/tripplanner:latest
 
       - name: Push imagen
-        run: docker push ghcr.io/aacienfuegos/tripplanner:latest
+        id: push
+        run: |
+          set -o pipefail
+          docker push ghcr.io/aacienfuegos/tripplanner:latest | tee /tmp/push.log
+          digest=$(sed -nE 's/^[^ :]+: digest: (sha256:[0-9a-f]{64}) size: [0-9]+$/\1/p' /tmp/push.log)
+          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::docker push no ha dado un digest válido"
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  # La promovida ya se probó en hotfix.yml.
+  probar:
+    name: Probar la imagen construida
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: tripplanner
+          POSTGRES_PASSWORD: tripplanner
+          POSTGRES_DB: tripplanner
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Probar la imagen
+        uses: ./.github/actions/probar-imagen
+        with:
+          imagen: ghcr.io/aacienfuegos/tripplanner@${{ needs.build.outputs.digest }}
+
+  # Sin checkout: con id-token no corre nada del repo ni de la imagen.
+  # Espera a la prueba: el host solo despliega lo atestado, así que una imagen sin probar no sale.
+  atestar:
+    name: Atestar imagen de producción
+    needs: [promover, build, probar]
+    if: ${{ !cancelled() && (needs.promover.result == 'success' || needs.probar.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+      packages: write
+    steps:
+      - name: Login a ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Atestar
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/aacienfuegos/tripplanner
+          subject-digest: ${{ needs.promover.outputs.digest || needs.build.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
