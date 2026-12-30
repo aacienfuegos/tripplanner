@@ -64,5 +64,53 @@
     "package": "ws",
     "expires": "2027-01-31",
     "reason": "Temporal, solo en main para el hotfix de Node (CIE-2238): ws 8.21.2 entra en la imagen de ejecución por apps/web -> @prisma/adapter-libsql y @libsql/client -> @libsql/hrana-client -> @libsql/isomorphic-ws (fuera de ella, 8.21.2 por @expo/cli y happy-dom, y 7.5.13 por react-native, metro y react-devtools-core, de Android y de desarrollo). No es explotable ahí: ningún código de apps/web ni de packages/shared importa @libsql/client ni @prisma/adapter-libsql (la base de datos es PostgreSQL con @prisma/adapter-pg) y nada más de la imagen pide ws, así que no se carga; y el DoS de los pong automáticos lo provoca el otro extremo de una conexión WebSocket, que libsql solo abriría hacia una URL de la configuración. Corregido en develop (ws 8.23.1 y 7.5.14); sale con la release."
+  },
+  {
+    "id": "GHSA-q5xr-2c22-5qfr",
+    "package": "node-forge",
+    "expires": "2027-01-31",
+    "reason": "Temporal, solo en main para el hotfix de next (CIE-1891): node-forge 1.4.2 solo lo trae apps/android -> expo -> @expo/cli (directo y por @expo/code-signing-certificates). No entra en la imagen de ejecución (el contexto de Docker excluye apps/android, y prod-deps instala con --omit=dev la raíz, packages/shared y apps/web, cuyo cierre de dependencias no lo incluye), así que ahí no es explotable. Fuera de ella solo lo usa la CLI de desarrollo de Expo, para generar claves y CSR, leer certificados y firmar el manifiesto de desarrollo; no usa forge.tls, verifyCertificateChain ni PKCS#12. La primera versión que corrige los ocho avisos high, la 1.5.0, es del 2026-12-27 y no cumple el cooldown de 7 días. Corregido en develop (node-forge 1.5.0); sale con la release."
+  },
+  {
+    "id": "GHSA-4f2g-8g52-xpr2",
+    "package": "node-forge",
+    "expires": "2027-01-31",
+    "reason": "Temporal, solo en main para el hotfix de next (CIE-1891): node-forge 1.4.2 solo lo trae apps/android -> expo -> @expo/cli (directo y por @expo/code-signing-certificates). No entra en la imagen de ejecución (el contexto de Docker excluye apps/android, y prod-deps instala con --omit=dev la raíz, packages/shared y apps/web, cuyo cierre de dependencias no lo incluye), así que ahí no es explotable. Fuera de ella solo lo usa la CLI de desarrollo de Expo, para generar claves y CSR, leer certificados y firmar el manifiesto de desarrollo; no usa forge.tls, verifyCertificateChain ni PKCS#12. La primera versión que corrige los ocho avisos high, la 1.5.0, es del 2026-12-27 y no cumple el cooldown de 7 días. Corregido en develop (node-forge 1.5.0); sale con la release."
+  },
+  {
+    "id": "GHSA-hvfg-x766-5wj9",
+    "package": "node-forge",
+    "expires": "2027-01-31",
+    "reason": "Temporal, solo en main para el hotfix de next (CIE-1891): node-forge 1.4.2 solo lo trae apps/android -> expo -> @expo/cli (directo y por @expo/code-signing-certificates). No entra en la imagen de ejecución (el contexto de Docker excluye apps/android, y prod-deps instala con --omit=dev la raíz, packages/shared y apps/web, cuyo cierre de dependencias no lo incluye), así que ahí no es explotable. Fuera de ella solo lo usa la CLI de desarrollo de Expo, para generar claves y CSR, leer certificados y firmar el manifiesto de desarrollo; no usa forge.tls, verifyCertificateChain ni PKCS#12. La primera versión que corrige los ocho avisos high, la 1.5.0, es del 2026-12-27 y no cumple el cooldown de 7 días. Corregido en develop (node-forge 1.5.0); sale con la release."
+  },
+  {
+    "id": "GHSA-6pgf-8pq2-6hv6",
+    "package": "node-forge",
+    "expires": "2027-01-31",
+    "reason": "Temporal, solo en main para el hotfix de next (CIE-1891): node-forge 1.4.2 solo lo trae apps/android -> expo -> @expo/cli (directo y por @expo/code-signing-certificates). No entra en la imagen de ejecución (el contexto de Docker excluye apps/android, y prod-deps instala con --omit=dev la raíz, packages/shared y apps/web, cuyo cierre de dependencias no lo incluye), así que ahí no es explotable. Fuera de ella solo lo usa la CLI de desarrollo de Expo, para generar claves y CSR, leer certificados y firmar el manifiesto de desarrollo; no usa forge.tls, verifyCertificateChain ni PKCS#12. La primera versión que corrige los ocho avisos high, la 1.5.0, es del 2026-12-27 y no cumple el cooldown de 7 días. Corregido en develop (node-forge 1.5.0); sale con la release."
+  },
+  {
+    "id": "GHSA-fmgx-xj44-xhxr",
+    "package": "node-forge",
+    "expires": "2027-01-31",
+    "reason": "Temporal, solo en main para el hotfix de next (CIE-1891): node-forge 1.4.2 solo lo trae apps/android -> expo -> @expo/cli (directo y por @expo/code-signing-certificates). No entra en la imagen de ejecución (el contexto de Docker excluye apps/android, y prod-deps instala con --omit=dev la raíz, packages/shared y apps/web, cuyo cierre de dependencias no lo incluye), así que ahí no es explotable. Fuera de ella solo lo usa la CLI de desarrollo de Expo, para generar claves y CSR, leer certificados y firmar el manifiesto de desarrollo; no usa forge.tls, verifyCertificateChain ni PKCS#12. La primera versión que corrige los ocho avisos high, la 1.5.0, es del 2026-12-27 y no cumple el cooldown de 7 días. Corregido en develop (node-forge 1.5.0); sale con la release."
+  },
+  {
+    "id": "GHSA-6jp5-wpxx-g65c",
+    "package": "node-forge",
+    "expires": "2027-01-31",
+    "reason": "Temporal, solo en main para el hotfix de next (CIE-1891): node-forge 1.4.2 solo lo trae apps/android -> expo -> @expo/cli (directo y por @expo/code-signing-certificates). No entra en la imagen de ejecución (el contexto de Docker excluye apps/android, y prod-deps instala con --omit=dev la raíz, packages/shared y apps/web, cuyo cierre de dependencias no lo incluye), así que ahí no es explotable. Fuera de ella solo lo usa la CLI de desarrollo de Expo, para generar claves y CSR, leer certificados y firmar el manifiesto de desarrollo; no usa forge.tls, verifyCertificateChain ni PKCS#12. La primera versión que corrige los ocho avisos high, la 1.5.0, es del 2026-12-27 y no cumple el cooldown de 7 días. Corregido en develop (node-forge 1.5.0); sale con la release."
+  },
+  {
+    "id": "GHSA-wh4r-fjr5-fj52",
+    "package": "node-forge",
+    "expires": "2027-01-31",
+    "reason": "Temporal, solo en main para el hotfix de next (CIE-1891): node-forge 1.4.2 solo lo trae apps/android -> expo -> @expo/cli (directo y por @expo/code-signing-certificates). No entra en la imagen de ejecución (el contexto de Docker excluye apps/android, y prod-deps instala con --omit=dev la raíz, packages/shared y apps/web, cuyo cierre de dependencias no lo incluye), así que ahí no es explotable. Fuera de ella solo lo usa la CLI de desarrollo de Expo, para generar claves y CSR, leer certificados y firmar el manifiesto de desarrollo; no usa forge.tls, verifyCertificateChain ni PKCS#12. La primera versión que corrige los ocho avisos high, la 1.5.0, es del 2026-12-27 y no cumple el cooldown de 7 días. Corregido en develop (node-forge 1.5.0); sale con la release."
+  },
+  {
+    "id": "GHSA-7v6x-962f-pq9p",
+    "package": "node-forge",
+    "expires": "2027-01-31",
+    "reason": "Temporal, solo en main para el hotfix de next (CIE-1891): node-forge 1.4.2 solo lo trae apps/android -> expo -> @expo/cli (directo y por @expo/code-signing-certificates). No entra en la imagen de ejecución (el contexto de Docker excluye apps/android, y prod-deps instala con --omit=dev la raíz, packages/shared y apps/web, cuyo cierre de dependencias no lo incluye), así que ahí no es explotable. Fuera de ella solo lo usa la CLI de desarrollo de Expo, para generar claves y CSR, leer certificados y firmar el manifiesto de desarrollo; no usa forge.tls, verifyCertificateChain ni PKCS#12. La primera versión que corrige los ocho avisos high, la 1.5.0, es del 2026-12-27 y no cumple el cooldown de 7 días. Corregido en develop (node-forge 1.5.0); sale con la release."
   }
 ]
