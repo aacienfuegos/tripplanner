@@ -7,6 +7,7 @@ import { Separator } from "@/components/ui/separator";
 import { Plane } from "lucide-react";
 import { getT } from "@/lib/locale";
 import { safeCallbackUrl } from "@/lib/oauth/callback-url";
+import { devLoginEnabled } from "@/lib/dev-login";
 import type { WebTKeys } from "@/i18n";
 import { devSignIn, githubSignIn, googleSignIn, resendSignIn } from "./actions";
 
@@ -32,8 +33,7 @@ export default async function SignInPage({
   const hasGoogle = !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
   const hasGitHub = !!(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET);
   const hasResend = !!process.env.RESEND_API_KEY;
-  const devLoginAllowed = process.env.NODE_ENV !== "production" || process.env.ALLOW_DEV_LOGIN === "true";
-  const hasDev = devLoginAllowed && !!(process.env.DEV_ADMIN_EMAIL && process.env.DEV_ADMIN_PASSWORD);
+  const hasDev = devLoginEnabled();
   const hasOAuth = hasGoogle || hasGitHub;
 
   return (

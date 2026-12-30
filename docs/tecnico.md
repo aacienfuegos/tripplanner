@@ -38,7 +38,9 @@ recoge solo lo que no está allí y sale del código.
   `runtime-base`, sin ellos, y carga `better-sqlite3` y `sharp` durante el build para que un addon
   roto pare el build y no el arranque. La capa de `apk upgrade` de `runtime-base` se reconstruye en
   cada build (`no-cache-filters` en los workflows de deploy) para que los arreglos de Alpine entren
-  sin esperar a una imagen base nueva. No se debe volver a poner `runner` sobre `base`.
+  sin esperar a una imagen base nueva. No se debe volver a poner `runner` sobre `base`. La imagen
+  base (`node:26-alpine`) va fijada por digest en los dos `FROM` y la sube Dependabot (ecosistema
+  `docker`, a `develop`); `no-cache-filters` sigue reconstruyendo la capa de `apk upgrade`.
 - **La imagen de ejecución solo lleva `dependencies`.** `prod-deps` instala con `npm ci --omit=dev`,
   así que lo que solo usan el build o una CLI de desarrollo va en `devDependencies` de
   `apps/web/package.json`. `shadcn` es una de esas CLI: en `dependencies` metía en la imagen su
@@ -195,7 +197,7 @@ Variables de entorno solo por nombre. Todas las de la web se leen en `apps/web/s
 | Aviso de alta al administrador | `apps/web/src/lib/auth.ts`, `notifyAdmin` | `ADMIN_EMAIL`, `AUTH_URL` | Sin `ADMIN_EMAIL` no se envía el aviso ni hay administrador automático; `AUTH_URL` forma el enlace del email y tiene valor por defecto |
 | Servidor de autorización OAuth | `apps/web/src/lib/oauth/config.ts` | `AUTH_URL` | Sin una URL `https`, las rutas de OAuth responden 503 (ver "Servidor de autorización OAuth") |
 | Documentos CIMD de clientes | `apps/web/src/lib/oauth/cimd.ts` | Ninguna | La URL la pone el cliente; si no se puede descargar o no es válida, la petición de autorización se rechaza sin redirigir |
-| Login de desarrollo | `apps/web/src/lib/auth.ts` | `DEV_ADMIN_EMAIL`, `DEV_ADMIN_PASSWORD`, `ALLOW_DEV_LOGIN` | Sin las dos primeras el proveedor no existe; en producción, además, hace falta `ALLOW_DEV_LOGIN` |
+| Login de desarrollo | `apps/web/src/lib/dev-login.ts`, `apps/web/src/lib/auth.ts` | `DEV_ADMIN_EMAIL`, `DEV_ADMIN_PASSWORD`, `DEV_TESTER_PASSWORD`, `ALLOW_DEV_LOGIN` | Sin las dos primeras no entra el administrador; sin `DEV_TESTER_PASSWORD` de 16 caracteres o más (más corta o vacía cuenta como no definida), no entra el usuario de pruebas `tester@dev.local`. Sin ninguno de los dos, el proveedor no existe. En producción, además, hace falta `ALLOW_DEV_LOGIN`. Revocación del usuario de pruebas: ver "Usuario de pruebas del login de desarrollo" |
 | Biblioteca de vídeos y Jellyfin | `apps/web/src/lib/media-config.ts`, `apps/web/src/lib/jellyfin.ts` | `MEDIA_LIBRARY_PATH`, `JELLYFIN_URL`, `JELLYFIN_LIBRARY_PATH` | Sin las dos primeras no hay biblioteca: la pestaña de vídeos no aparece; `JELLYFIN_LIBRARY_PATH` es opcional |
 | Mapas y teselas | Web: `apps/web/src/components/map/`, `apps/web/src/components/dives/DiveSitesMapView.tsx`; Android: `apps/android/app/trips/[id]/map.tsx`, `apps/android/src/components/DiveSitesMapModal.tsx` | Ninguna | Teselas de OpenFreeMap (orígenes en `connect-src` de `apps/web/src/proxy.ts`). En Android el mapa es una WebView que carga Leaflet, markercluster y MapLibre desde un CDN público |
 | Google Play Billing (Android, Sub) | `apps/android/src/contexts/ProContext.tsx` (con `expo-iap`), `apps/android/src/lib/pro-products.ts` | Ninguna | Sin respuesta de Play, la app sigue con el último estado guardado (`@tripplanner/pro-entitlement`, ver `docs/datos.md`) y `/pro` muestra "Reintentar". No hay servidor ni claves de Google en el código. En la variante `full` no se llama |
@@ -208,6 +210,26 @@ Android no tiene variables de entorno en tiempo de ejecución: `APP_VARIANT` y `
 resuelven al compilar (`apps/android/app.config.ts`). Los campos sensibles de la base local
 (documentos, referencias de reserva, notas) se cifran con claves guardadas en el Keystore vía
 `expo-secure-store` (`apps/android/src/crypto/fieldEncryption.ts`).
+
+### Usuario de pruebas del login de desarrollo
+
+`tester@dev.local` (id `dev-tester-001`, "Usuario de pruebas") entra por el formulario de Dev Login
+con `DEV_TESTER_PASSWORD`, solo donde el login de desarrollo está permitido. Es un usuario aprobado
+y no administrador: lo de cualquier usuario sobre sus propios datos, nada de `/admin` ni de la
+biblioteca de vídeos. Lo crean el seed (`apps/web/prisma/seed.ts`, en staging en cada arranque con
+`SEED_ON_BOOT=true`) y `events.signIn`, que en cada pasada le vuelven a poner `isAdmin: false`, el
+nombre y el correo fijos, pero nunca el estado. Empieza sin viajes ni inmersiones y el seed no borra
+lo que cree.
+
+- La sesión es un JWT en una cookie cifrada con `AUTH_SECRET`, sin fila en la base de datos. Caduca
+  a los 30 días sin uso y cada uso la renueva (valores por defecto de `@auth/core`).
+- Para cortarla: "Revocar" en `/admin` (pasa a `PENDING`) y después "Denegar" (pasa a `DENIED`). El
+  layout y las actions leen el estado en cada petición y un grant OAuth solo vale con `APPROVED`,
+  así que las dos cortan las sesiones abiertas y los grants; `DENIED` impide además un login nuevo. Ni el seed ni un login lo deshacen. Se
+  vuelve a dar acceso con "Restaurar" en "Usuarios denegados".
+- Cambiar `DEV_TESTER_PASSWORD` solo impide logins nuevos: no cierra las sesiones abiertas. Borrar
+  la fila tampoco sirve, porque el siguiente seed la vuelve a crear con el mismo id y la cookie
+  vuelve a valer.
 
 ## Qué datos salen del móvil (Android)
 
@@ -261,29 +283,75 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   Vitest las excluye (`apps/web/vitest.config.ts`). Corren contra `next start`, con un solo worker
   porque comparten la base de datos.
 - Qué cubren: acceso (sin sesión, Dev Login y un usuario `PENDING`), viaje y actividad, sitio e
-  inmersión vinculada a un viaje, cambio de idioma, desborde horizontal a 390 px y aprobación desde
-  `/admin`. `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
+  inmersión vinculada a un viaje, cambio de idioma, desborde horizontal a 390 px, aprobación desde
+  `/admin` y el usuario de pruebas (`06-usuario-pruebas`: contraseña errónea, entrada hasta
+  `/dashboard`, sin acceso a `/admin` y revocación y denegación desde `/admin` con su sesión
+  abierta; al final lo vuelve a aprobar). `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
   `PENDING` la firma `e2e/support/auth.ts` con el `AUTH_SECRET` del servidor de la prueba.
 - En local, la primera vez, `npx playwright install chromium` desde `apps/web/`. Antes de cada
   pasada, una base desechable recién migrada y sembrada (`npx prisma migrate deploy` y
   `npx prisma db seed`): el flujo de buceo cuenta con las inmersiones del seed y espera la nº 11.
   Después, `npm run build --workspace=apps/web` y `npm run test:e2e --workspace=apps/web`, con
   `DATABASE_URL` y las variables del paso "Pruebas e2e" de `.github/workflows/ci.yml`.
-- `DEV_ADMIN_PASSWORD: e2e-solo-ci` y `AUTH_SECRET: ci-placeholder` son públicos: están en el
-  repo. Solo valen para la CI y en local; el `.env` de staging, el único con `ALLOW_DEV_LOGIN`,
+- `DEV_ADMIN_PASSWORD: e2e-solo-ci`, `DEV_TESTER_PASSWORD: e2e-tester-solo-ci` y
+  `AUTH_SECRET: ci-placeholder` son públicos: están en el repo. `DEV_TESTER_PASSWORD` va también en
+  el paso del smoke test del seed, para que cree al usuario de pruebas. Solo valen para la CI y en local; el `.env` de staging, el único con `ALLOW_DEV_LOGIN`,
   lleva otros.
+- Contra una imagen Docker: con `E2E_EXTERNAL_SERVER=true`, Playwright no arranca `next start` y las
+  pruebas van contra lo que ya responda en `http://localhost:3000`. Lo usa la acción
+  `.github/actions/probar-imagen/` (ver "Despliegue"), que siembra con `SEED_ON_BOOT` y deja el
+  artefacto `e2e-imagen`. Sus variables son las mismas de `ci.yml`: si cambian allí, cambian en
+  `action.yml` y en `arrancar.sh`.
 - Qué se corta: en el navegador, la fixture de `e2e/support/fixtures.ts` aborta todo lo que no
   vaya a `http://localhost:3000` y la prueba falla si lo abortado no está en `ALLOWED_BLOCKED_HOSTS`
   (`e2e/support/network.ts`, las dos de teselas). Desde el servidor, en la CI, el paso "Cortar
   terceros en el servidor" resuelve a `127.0.0.1` y `::1` Nominatim, `open.er-api.com`, Resend y las
-  teselas; en local ese corte no existe y el servidor sí sale a esos orígenes.
+  teselas; en local ese corte no existe y el servidor sí sale a esos orígenes. Contra una imagen, el
+  corte va dentro del contenedor (`--add-host` en `arrancar.sh`), porque el `/etc/hosts` del runner no
+  le llega, y `terceros-cortados.cjs` lo comprueba desde dentro.
 - Qué deja la CI: el artefacto `e2e` del run, 14 días, con el informe HTML (`playwright-report/`)
   y las capturas (`test-results/`) siempre, y trazas y vídeo solo de las pruebas que fallan. Lleva
   solo datos del seed y los ficticios de las pruebas (prefijo `E2E`, emails `@example.test`).
 
 ## Despliegue
 
-Ver `CLAUDE.md`, secciones "Entornos web" y "Estrategia de ramas".
+**Imagen de un hotfix.** `hotfix.yml` corre en los PR a `main` desde una rama `hotfix/*` del mismo
+repo, con tres trabajos:
+
+- *Construir* (`contents: read`): el gate de `npm audit`, el build y la imagen como artefacto, con su
+  sha256. No usa la caché de capas: la de un PR la escriben también sus commits anteriores, y una
+  capa sin revisar acabaría en la imagen que se promueve.
+- *Probar* (`contents: read`): comprueba el sha256, carga la imagen y le pasa
+  `.github/actions/probar-imagen/`: Trivy, el contenedor con su entrypoint real contra el Postgres del
+  trabajo, `scripts/hotfix-comprobar.sh` y las e2e. Tampoco usa cachés: su resultado decide si la
+  imagen se publica.
+- *Publicar*: comprueba el sha256, sube `ghcr.io/aacienfuegos/tripplanner:hotfix-<árbol>` y atesta su
+  digest. No lleva `checkout` ni ejecuta nada del repo o de la imagen. `<árbol>` es
+  `git rev-parse HEAD^{tree}` de lo construido, que en un PR es la mezcla de prueba.
+
+A mano (Actions, "Hotfix", "Run workflow"): sin `digest`, el circuito entero sobre la rama elegida;
+con uno, solo *Probar* sobre esa imagen ya publicada.
+
+**Imagen de producción.** En el push a `main`, `deploy-production.yml` busca `:hotfix-<árbol de main>`
+(trabajo `buscar`). La promueve a `latest`, por digest y sin reconstruir, solo si la firmó `hotfix.yml`,
+si el commit de su certificado tiene el mismo árbol que `main` y si vuelve a pasar Trivy. Si algo de
+eso falla, la construye como en cualquier release, el resumen del run dice el motivo y `probar` le pasa
+la misma acción por su digest.
+
+**Atestación de la imagen de producción.** En `deploy-production.yml`, el trabajo `atestar` firma con
+`actions/attest` el digest que ha quedado en `latest`, el promovido o el que ha dado el `docker push`, y
+sube la atestación a GitHub y a `ghcr.io`. Si la imagen se ha construido ahí, espera a que pase `probar`.
+Es el único trabajo con `id-token: write` y no lleva `checkout` ni ejecuta nada del repo o de la imagen.
+La imagen de staging no se atesta. Para comprobar un digest antes de desplegarlo:
+
+```bash
+gh attestation verify oci://ghcr.io/aacienfuegos/tripplanner@sha256:<digest> \
+  --repo aacienfuegos/tripplanner \
+  --signer-workflow aacienfuegos/tripplanner/.github/workflows/deploy-production.yml \
+  --source-ref refs/heads/main
+```
+
+Entornos y ramas: `CLAUDE.md`, secciones "Entornos web", "Estrategia de ramas" y "Hotfix".
 
 ### APK de Android
 
