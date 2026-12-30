@@ -60,12 +60,6 @@
     "reason": "Temporal, solo en main para el hotfix de Node (CIE-2238): vite 8.3.4 solo lo trae apps/web como devDependency (lo piden también vitest 4.1.11, @vitest/mocker y @vitejs/plugin-react, de desarrollo). No entra en la imagen de ejecución (prod-deps instala con --omit=dev la raíz, packages/shared y apps/web, y el lockfile lo marca dev). Tampoco es explotable fuera de ella: el aviso exige el servidor de desarrollo de Vite expuesto a la red (--host o server.host), y el repo no lo arranca nunca: el servidor de desarrollo de la web es next dev, y vitest run (test) y vitest (test:watch), sin --ui ni --api, crean el servidor de Vite en middlewareMode sin llamar a listen() (resolveApiServerConfig de vitest 4.1.11). Corregido en develop (vite 8.4.1); sale con la release."
   },
   {
-    "id": "GHSA-37g9-w4hg-h9qr",
-    "package": "ws",
-    "expires": "2027-01-31",
-    "reason": "Temporal, solo en main para el hotfix de Node (CIE-2238): ws 8.21.2 entra en la imagen de ejecución por apps/web -> @prisma/adapter-libsql y @libsql/client -> @libsql/hrana-client -> @libsql/isomorphic-ws (fuera de ella, 8.21.2 por @expo/cli y happy-dom, y 7.5.13 por react-native, metro y react-devtools-core, de Android y de desarrollo). No es explotable ahí: ningún código de apps/web ni de packages/shared importa @libsql/client ni @prisma/adapter-libsql (la base de datos es PostgreSQL con @prisma/adapter-pg) y nada más de la imagen pide ws, así que no se carga; y el DoS de los pong automáticos lo provoca el otro extremo de una conexión WebSocket, que libsql solo abriría hacia una URL de la configuración. Corregido en develop (ws 8.23.1 y 7.5.14); sale con la release."
-  },
-  {
     "id": "GHSA-q5xr-2c22-5qfr",
     "package": "node-forge",
     "expires": "2027-01-31",
