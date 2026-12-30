@@ -67,6 +67,9 @@ export function PackingList({ tripId, items, suitcases, unitSystem, tripsToCopy,
 
   const categories = [...new Set([...t.packingPresetCategories, ...items.map((i) => i.category)])];
   const visible = filterPackingItems(items, { query, onlyPending });
+  // Selected items hidden by the search or the filter stay selected, but the bar
+  // neither counts them nor acts on them.
+  const selectedIds = visible.filter((i) => selected.has(i.id)).map((i) => i.id);
   const hasQuery = query.trim() !== "";
   const total = items.length;
   const packed = items.filter((i) => i.packed).length;
@@ -112,14 +115,13 @@ export function PackingList({ tripId, items, suitcases, unitSystem, tripsToCopy,
   }
 
   async function runOnSelection(action: (ids: string[]) => Promise<unknown>) {
-    const ids = [...selected];
-    if (ids.length === 0) return;
-    if (await run(() => action(ids))) exitSelection();
+    if (selectedIds.length === 0) return;
+    if (await run(() => action(selectedIds))) exitSelection();
   }
 
   async function handleDeleteSelected() {
     const ok = await confirm({
-      title: t.confirmDeletePackingItems(selected.size),
+      title: t.confirmDeletePackingItems(selectedIds.length),
       confirmLabel: t.delete,
       cancelLabel: t.cancel,
       destructive: true,
@@ -321,7 +323,7 @@ export function PackingList({ tripId, items, suitcases, unitSystem, tripsToCopy,
 
       {selecting && (
         <SelectionBar
-          count={selected.size}
+          count={selectedIds.length}
           isPending={isPending}
           onToggleAll={toggleSelectAll}
           onMove={() => askDestination("move")}

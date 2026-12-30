@@ -282,7 +282,8 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   inmersión vinculada a un viaje, cambio de idioma, desborde horizontal a 390 px, aprobación desde
   `/admin` y el usuario de pruebas (`06-usuario-pruebas`: contraseña errónea, entrada hasta
   `/dashboard`, sin acceso a `/admin` y revocación y denegación desde `/admin` con su sesión
-  abierta; al final lo vuelve a aprobar). `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
+  abierta; al final lo vuelve a aprobar) y la selección múltiple del equipaje con búsqueda y filtro
+  (`07-equipaje-seleccion`). `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
   `PENDING` la firma `e2e/support/auth.ts` con el `AUTH_SECRET` del servidor de la prueba.
 - En local, la primera vez, `npx playwright install chromium` desde `apps/web/`. Antes de cada
   pasada, una base desechable recién migrada y sembrada (`npx prisma migrate deploy` y
