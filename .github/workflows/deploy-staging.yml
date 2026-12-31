@@ -106,5 +106,8 @@ jobs:
             --vuln-type os,library \
             ghcr.io/aacienfuegos/tripplanner:staging
 
+      - name: Migraciones sin salida a internet
+        run: scripts/comprobar-migraciones.sh ghcr.io/aacienfuegos/tripplanner:staging
+
       - name: Push imagen
         run: docker push ghcr.io/aacienfuegos/tripplanner:staging

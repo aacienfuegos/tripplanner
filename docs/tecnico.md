@@ -42,6 +42,13 @@ recoge solo lo que no está allí y sale del código.
   `apps/web/package.json`. `shadcn` es una de esas CLI: en `dependencies` metía en la imagen su
   árbol (`@modelcontextprotocol/sdk`, `express`, `body-parser`), que el gate de Trivy acaba
   encontrando con CVE (#393).
+- **La imagen lleva dentro el motor de migraciones de Prisma.** Lo baja el script de instalación de
+  `@prisma/engines` durante el build. npm 12, el de la imagen, solo ejecuta los scripts de las versiones
+  apuntadas en `allowScripts` (`package.json` raíz): **al subir Prisma, `esbuild` o `unrs-resolver` hay que
+  subir también ahí la versión**, también en los PR de Dependabot. Si no, `npm ci --strict-allow-scripts`
+  para el build. `better-sqlite3` va denegado porque su paquete ya trae el binario compilado.
+  `scripts/comprobar-migraciones.sh <imagen>` aplica las migraciones a una base vacía sin salida a
+  internet; corre en cada PR (`ci.yml`), antes de publicar staging y en `.github/actions/probar-imagen/`.
 - **El gate de `npm audit` necesita red.** `scripts/npm-audit.mjs` cruza cada entrada del lockfile
   que no es un workspace con su manifiesto de `registry.npmjs.org` (aristas y `hasInstallScript`),
   porque `npm ci` monta el árbol con lo que dice el lockfile. Si el registry no responde, falla
@@ -319,8 +326,8 @@ repo, con tres trabajos:
   sha256. No usa la caché de capas: la de un PR la escriben también sus commits anteriores, y una
   capa sin revisar acabaría en la imagen que se promueve.
 - *Probar* (`contents: read`): comprueba el sha256, carga la imagen y le pasa
-  `.github/actions/probar-imagen/`: Trivy, el contenedor con su entrypoint real contra el Postgres del
-  trabajo, `scripts/hotfix-comprobar.sh` y las e2e. Tampoco usa cachés: su resultado decide si la
+  `.github/actions/probar-imagen/`: Trivy, las migraciones sin salida a internet, el contenedor con su
+  entrypoint real contra el Postgres del trabajo, `scripts/hotfix-comprobar.sh` y las e2e. Tampoco usa cachés: su resultado decide si la
   imagen se publica.
 - *Publicar*: comprueba el sha256, sube `ghcr.io/aacienfuegos/tripplanner:hotfix-<árbol>` y atesta su
   digest. No lleva `checkout` ni ejecuta nada del repo o de la imagen. `<árbol>` es

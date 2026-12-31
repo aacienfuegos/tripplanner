@@ -1,6 +1,6 @@
 name: Probar imagen
 description: >-
-  Trivy, arranque con el entrypoint real, scripts/hotfix-comprobar.sh y las e2e contra una imagen ya
+  Trivy, migraciones sin salida a internet, arranque con el entrypoint real, scripts/hotfix-comprobar.sh y las e2e contra una imagen ya
   construida. Necesita el checkout hecho y un Postgres 16 vacío en localhost:5432 con usuario,
   contraseña y base "tripplanner" (el servicio del trabajo).
 
@@ -32,6 +32,12 @@ runs:
       env:
         IMAGEN: ${{ inputs.imagen }}
       run: trivy image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --vuln-type os,library "$IMAGEN"
+
+    - name: Migraciones sin salida a internet
+      shell: bash
+      env:
+        IMAGEN: ${{ inputs.imagen }}
+      run: scripts/comprobar-migraciones.sh "$IMAGEN"
 
     # Sin caché a propósito: la de un PR la escriben también sus commits anteriores, y con una
     # manipulada estas pruebas, que deciden si se publica la imagen, podrían dar verde en falso.
