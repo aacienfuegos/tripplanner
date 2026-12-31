@@ -581,6 +581,7 @@ export const en: WebTKeys = {
   diveImportErrorUnrecognizedFile:
     "Unrecognized file: it doesn't match the expected schema of a Diving Log export.",
   diveImportErrorEmptyPayload: "The file doesn't contain any dives, dive sites, or certifications.",
+  diveImportErrorBusy: "Other files are being processed right now. Try again in a minute.",
   diveImportErrorUnknown: "Couldn't process the file.",
 
   // --- Documents list ---

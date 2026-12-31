@@ -99,6 +99,11 @@ COPY --from=builder --chown=nextjs:nodejs /app/apps/web/next.config.ts ./next.co
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/prisma ./prisma
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/prisma.config.ts ./prisma.config.ts
 
+# El lector de Diving Log corre como proceso aparte y no va en el bundle de Next. Se prueba
+# aquí con un fichero mínimo: si falta algo, no hay imagen.
+COPY --from=builder --chown=nextjs:nodejs /app/apps/web/workers ./workers
+RUN node workers/check-divinglog-reader.mjs
+
 # Entrypoint is outside WORKDIR to avoid being shadowed by bind mounts
 COPY --chown=nextjs:nodejs docker/entrypoint.sh /app/docker/entrypoint.sh
 RUN chmod +x /app/docker/entrypoint.sh

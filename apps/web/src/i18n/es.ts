@@ -580,6 +580,7 @@ export const es = {
     "Fichero no reconocido: no coincide con el esquema esperado de un export de Diving Log.",
   diveImportErrorEmptyPayload:
     "El fichero no contiene inmersiones, puntos de inmersión ni certificaciones.",
+  diveImportErrorBusy: "Ahora mismo se están procesando otros ficheros. Inténtalo dentro de un minuto.",
   diveImportErrorUnknown: "No se pudo procesar el fichero.",
 
   // --- Documents list ---

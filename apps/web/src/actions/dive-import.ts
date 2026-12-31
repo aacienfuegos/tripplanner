@@ -23,6 +23,7 @@ export type DivingLogParseErrorCode =
   | "FILE_TOO_LARGE"
   | "UNRECOGNIZED_FILE"
   | "EMPTY_PAYLOAD"
+  | "BUSY"
   | "UNKNOWN";
 
 export type DivingLogParseResponse =
