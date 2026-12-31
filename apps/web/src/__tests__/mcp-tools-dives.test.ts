@@ -46,6 +46,8 @@ describe.each([
     for (const [date, diveNumber] of [["2026-05-01", 2], ["2026-01-01", 1]] as const) {
       const created = await call(context, "create_dive", { date, depthMax: 10, bottomTime: 30 });
       const { id } = created.out.dive as { id: string };
+      // The fake keeps the nested write as it came; Prisma reads the relations back.
+      Object.assign(dive(id) ?? {}, { diveSite: null, equipment: [] });
       const got = await call(context, "get_dive", { diveId: id });
       expect(created.out.dive).toMatchObject({ diveNumber });
       expect(got.out.dive).toMatchObject({ diveNumber });
