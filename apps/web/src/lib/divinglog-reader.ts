@@ -86,10 +86,11 @@ function numberCell(value: unknown): number | null {
   return typeof n === "number" && Number.isFinite(n) && Math.abs(n) <= MAX_NUMBER ? n : null;
 }
 
-// PostgreSQL stores no NUL characters.
+// PostgreSQL stores neither NUL characters nor, in jsonb, half a surrogate pair,
+// which is what cutting may leave.
 function textCell(value: unknown): string | null {
   if (typeof value === "number") return String(value);
-  return typeof value === "string" ? value.slice(0, MAX_CELL_CHARS).replaceAll("\0", "") : null;
+  return typeof value === "string" ? value.slice(0, MAX_CELL_CHARS).replaceAll("\0", "").toWellFormed() : null;
 }
 
 async function parseOutput(output: Buffer): Promise<DivingLogTables> {
