@@ -16,7 +16,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY apps/web/package.json ./apps/web/
-RUN npm ci
+# npm 12 no ejecuta el script de instalación de un paquete cuya versión no esté en
+# `allowScripts` (package.json raíz), y solo avisa. Con --strict-allow-scripts falla:
+# así faltó en la imagen el motor de migraciones de Prisma, que baja ese script.
+RUN npm ci --strict-allow-scripts
 
 # Copy source — shared package first, then the web app
 COPY packages/shared/ ./packages/shared/
@@ -38,7 +41,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY apps/web/package.json ./apps/web/
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --strict-allow-scripts
 
 # ── Runtime stage ────────────────────────────────────────────────────────────
 # Sin python3/make/g++: nada compila en ejecución, y python3 arrastra libexpat y
@@ -72,6 +75,8 @@ COPY --from=prod-deps --chown=nextjs:nodejs /app/node_modules /app/node_modules
 # sistema: si aquí les falta una biblioteca, el build falla antes del push y no
 # al arrancar en staging.
 RUN node -e "new (require('better-sqlite3'))(':memory:').close(); require('sharp')"
+# Sin el motor dentro, `prisma migrate deploy` lo descarga en cada arranque.
+RUN /app/node_modules/@prisma/engines/schema-engine-* --version
 
 # The generated Prisma Client (query engine binary included) must match what
 # `next build` was compiled against — copy it from the builder instead of

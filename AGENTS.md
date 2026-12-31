@@ -147,7 +147,7 @@ apps/web/
 ├── hotfix.yml              # PRs hotfix/* a main: construye, prueba y publica :hotfix-<árbol>
 ├── deploy-staging.yml      # Push a develop → build + push ghcr.io/.../tripplanner:staging
 └── deploy-production.yml   # Push a main → promueve la imagen del hotfix o la construye y prueba (:latest)
-.github/actions/probar-imagen/  # Arranca una imagen y le pasa Trivy y las e2e
+.github/actions/probar-imagen/  # Arranca una imagen y le pasa Trivy, las migraciones sin red y las e2e
 docker/
 ├── entrypoint.sh           # Prod: prisma migrate deploy + next start (WORKDIR=/app/apps/web)
 └── entrypoint.dev.sh       # Dev: prisma generate + migrate + next dev
