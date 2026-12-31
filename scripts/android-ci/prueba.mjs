@@ -35,14 +35,43 @@ const BOTON_ACEPTAR = "android:id/button1";
 
 const movil = new Movil(config.paquete, resultados);
 const hechos = [];
+const fallos = [];
+
+const nombreDeFichero = (nombre) =>
+  nombre.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 async function paso(nombre, hacer) {
   const inicio = Date.now();
   console.log(`· ${nombre}`);
   await hacer();
   movil.comprobarSalud();
-  movil.capturar(nombre.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
+  movil.capturar(nombreDeFichero(nombre));
   hechos.push(`${nombre} (${Math.round((Date.now() - inicio) / 1000)} s)`);
+}
+
+function anotarFallo(nombre, error) {
+  fallos.push(nombre);
+  console.error(`::error title=${nombre}::${String(error.message).split("\n").slice(0, 3).join("%0A")}`);
+  console.error(error);
+  // Que no se pierda el error original si el emulador ya no responde.
+  try {
+    writeFileSync(`${movil.capturar(`fallo-${nombreDeFichero(nombre)}`)}.xml`, movil.volcado());
+  } catch (otro) {
+    console.error("Sin captura del fallo:", otro.message);
+  }
+}
+
+// Para lo que abre la app desde cero: si falla, el job acaba en rojo, pero los
+// demás pasos se prueban igual. Devuelve si ha pasado.
+async function pasoIndependiente(nombre, hacer) {
+  try {
+    await paso(nombre, hacer);
+    return true;
+  } catch (error) {
+    anotarFallo(nombre, error);
+    movil.olvidarLog();
+    return false;
+  }
 }
 
 const aceptar = (segundos) => movil.pulsarSi("el botón de aceptar", (p) => porId(p, BOTON_ACEPTAR), segundos);
@@ -186,7 +215,7 @@ async function recorrerBuceo() {
   ]) {
     await irAPestana(nombre);
     await movil.ver(texto);
-    movil.capturar(`buceo-${nombre.toLowerCase().normalize("NFD").replace(/[^a-z]/g, "")}`);
+    movil.capturar(`buceo-${nombreDeFichero(nombre)}`);
   }
 }
 
@@ -315,38 +344,36 @@ async function prueba() {
     await movil.ver(esSub ? "Sin inmersiones" : VIAJE, 120);
   });
   await paso("Cabeza: siguen los datos", comprobarDatos);
-  await paso("Pestañas del viaje y hoja Más", recorrerViaje);
-  await paso("Mapa", abrirMapa);
-  await paso("Ajustes", abrirAjustes);
-  await paso("Enlaces a ajustes", abrirEnlaces);
+  await pasoIndependiente("Pestañas del viaje y hoja Más", recorrerViaje);
+  await pasoIndependiente("Mapa", abrirMapa);
+  await pasoIndependiente("Ajustes", abrirAjustes);
+  await pasoIndependiente("Enlaces a ajustes", abrirEnlaces);
   if (esSub) {
-    await paso("Pestañas de buceo", recorrerBuceo);
-    await paso("Pro sin Google Play", abrirPro);
+    await pasoIndependiente("Pestañas de buceo", recorrerBuceo);
+    await pasoIndependiente("Pro sin Google Play", abrirPro);
   } else {
-    await paso("Copia: guardar en una carpeta", guardarCopia);
-    await paso("Copia: importar tras borrar los datos", recuperarCopia);
-    await paso("Copia: compartir", compartirCopia);
+    await pasoIndependiente("Copia: compartir", compartirCopia);
+    // Importar borra antes los datos: solo si hay una copia de la que volver.
+    if (await pasoIndependiente("Copia: guardar en una carpeta", guardarCopia)) {
+      await pasoIndependiente("Copia: importar tras borrar los datos", recuperarCopia);
+    }
   }
 }
 
-let fallo;
 try {
   await prueba();
 } catch (error) {
-  fallo = error;
-  console.error(`::error::${String(error.message).split("\n").slice(0, 3).join("%0A")}`);
-  console.error(error);
-  // Que no se pierda el error original si el emulador ya no responde.
-  try {
-    writeFileSync(`${movil.capturar("fallo")}.xml`, movil.volcado());
-  } catch (otro) {
-    console.error("Sin captura del fallo:", otro.message);
-  }
+  anotarFallo("Sin terminar", error);
 } finally {
   movil.cerrar();
 }
 
-const resumen = [`### Android en el emulador: ${variante}`, ...hechos.map((h) => `- ${h}`), fallo ? `- **FALLO** después de lo anterior` : `\nTodo pasa.`, ""].join("\n");
+const resumen = [
+  `### Android en el emulador: ${variante}`,
+  ...hechos.map((h) => `- ${h}`),
+  ...fallos.map((f) => `- **FALLO**: ${f}`),
+  fallos.length ? "" : "\nTodo pasa.\n",
+].join("\n");
 console.log(resumen);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, resumen);
-process.exitCode = fallo ? 1 : 0;
+process.exitCode = fallos.length ? 1 : 0;

@@ -339,7 +339,8 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   Play; en `full`, la copia de seguridad: guardar, importar tras borrar los datos y compartir.
 - Qué la pone en rojo: un texto esperado que no aparece, el proceso de la app que se cierra, un
   `FATAL EXCEPTION`, un fallo nativo o un ANR de la app, y cualquier error de `ReactNativeJS` en
-  `logcat`.
+  `logcat`. Si falla un paso que abre la app desde cero, los demás se prueban igual y el job acaba en
+  rojo.
 - Busca los textos en español tal como se ven: si cambia uno de los que usa, se cambia también en
   `prueba.mjs`.
 - Red: el mapa baja Leaflet de unpkg y las teselas de OpenFreeMap. Si unpkg no responde al runner, el

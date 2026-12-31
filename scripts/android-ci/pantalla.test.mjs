@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { botonAnadir, buscar, campo, fallosDeLaApp, leerPantalla, pestana, porId } from "./pantalla.mjs";
+import { botonAnadir, buscar, campo, fallosDeLaApp, leerPantalla, pestana, porId, puntoDePulsacion } from "./pantalla.mjs";
 
 const nodo = (a, dentro = "") => {
   const todo = { text: "", "resource-id": "", class: "android.view.View", "content-desc": "", clickable: "false", enabled: "true", ...a };
@@ -52,6 +52,13 @@ test("el botón de añadir no se confunde con una pestaña ni con la cabecera", 
     nodo({ clickable: "true", bounds: "[900,2050][1047,2197]" }, icono("[930,2080][1000,2150]")),
     nodo({ clickable: "true", bounds: "[864,2230][1080,2400]" }, icono("[940,2240][1000,2300]") + nodo({ text: "Más", bounds: "[940,2310][1000,2350]" })));
   assert.deepEqual([botonAnadir(p).x1, botonAnadir(p).y1], [900, 2050]);
+});
+
+test("no se pulsa debajo de la barra de navegación", () => {
+  const p = pantalla(nodo({ clickable: "true", bounds: "[40,2204][1040,2374]" }, nodo({ text: "Buceo", bounds: "[193,2265][297,2320]" })));
+  assert.deepEqual(puntoDePulsacion(buscar(p, "Buceo"), 2274), { x: 245, y: 2239 });
+  assert.deepEqual(puntoDePulsacion(buscar(p, "Buceo"), 2400), { x: 245, y: 2293 });
+  assert.equal(puntoDePulsacion(buscar(p, "Buceo"), 2200), undefined);
 });
 
 test("la pestaña es la de la barra, no el título", () => {

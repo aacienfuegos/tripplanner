@@ -35,7 +35,10 @@ export function leerPantalla(xml) {
       x: Math.round((x1 + x2) / 2),
       y: Math.round((y1 + y2) / 2),
       dentro: [],
+      boton: null,
     };
+    // Lo que recibe la pulsación: el propio nodo o lo pulsable que lo contiene.
+    nodo.boton = nodo.pulsable ? nodo : abiertos.findLast((n) => n.pulsable) ?? null;
     for (const padre of abiertos) padre.dentro.push(nodo);
     nodos.push(nodo);
     if (!solo) abiertos.push(nodo);
@@ -80,6 +83,16 @@ export function botonAnadir(nodos) {
       return proporcion > 0.8 && proporcion < 1.25;
     })
     .sort((a, b) => b.y - a.y)[0];
+}
+
+// Dónde pulsar un nodo. La barra de navegación del sistema va por encima de la
+// app y se queda con lo que caiga en ella: si tapa el centro, se pulsa la parte
+// del botón que queda a la vista. undefined si no queda nada.
+export function puntoDePulsacion(nodo, inicioBarra) {
+  if (nodo.y < inicioBarra) return { x: nodo.x, y: nodo.y };
+  const arriba = (nodo.boton ?? nodo).y1;
+  if (arriba >= inicioBarra) return undefined;
+  return { x: nodo.x, y: Math.floor((arriba + inicioBarra) / 2) };
 }
 
 // Una pestaña se llama como el título o como una tarjeta de la pantalla: es la

@@ -3,7 +3,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as esperar } from "node:timers/promises";
-import { buscar, campo, fallosDeLaApp, leerPantalla } from "./pantalla.mjs";
+import { buscar, campo, fallosDeLaApp, leerPantalla, porId, puntoDePulsacion } from "./pantalla.mjs";
 
 export { esperar };
 
@@ -14,6 +14,7 @@ export class Movil {
     this.rutaLog = join(resultados, "logcat.txt");
     this.pid = null;
     this.capturas = 0;
+    this.logVisto = 0;
   }
 
   adb(args, { timeout = 60_000 } = {}) {
@@ -38,6 +39,10 @@ export class Movil {
     this.shell("svc power stayon true");
     this.shell("input keyevent KEYCODE_WAKEUP");
     this.shell("wm dismiss-keyguard");
+    // La barra de navegación mide 48 dp.
+    const alto = Number(this.shell("wm size").match(/x(\d+)\s*$/)[1]);
+    const densidad = Number(this.shell("wm density").match(/(\d+)\s*$/)[1]);
+    this.inicioBarra = Math.floor(alto - (48 * densidad) / 160);
     this.shell("logcat -G 16M");
     this.shell("logcat -c");
     const salida = openSync(this.rutaLog, "w");
@@ -85,9 +90,14 @@ export class Movil {
   }
 
   comprobarSalud() {
-    const fallos = fallosDeLaApp(readFileSync(this.rutaLog, "utf8"), this.paquete);
+    const fallos = fallosDeLaApp(readFileSync(this.rutaLog, "utf8").slice(this.logVisto), this.paquete);
     if (fallos.length > 0) throw new Error(`Fallo de la app en logcat:\n${fallos.slice(0, 5).join("\n")}`);
     if (this.pid && this.pidActual() !== this.pid) throw new Error("La app se ha cerrado");
+  }
+
+  // Después de un fallo ya anotado, para no volver a contarlo en otro paso.
+  olvidarLog() {
+    this.logVisto = readFileSync(this.rutaLog, "utf8").length;
   }
 
   // uiautomator falla mientras algo se mueve en la pantalla: se da por vacía y
@@ -109,9 +119,17 @@ export class Movil {
   async hasta(descripcion, condicion, segundos = 30) {
     const limite = Date.now() + segundos * 1000;
     for (;;) {
-      const encontrado = condicion(this.pantalla());
+      const p = this.pantalla();
+      const encontrado = condicion(p);
       if (encontrado) return encontrado;
       this.comprobarSalud();
+      // Un aviso de "no responde" que saliera antes de desactivarlos tapa la
+      // app. Si fuera el de la app, comprobarSalud lo habría visto en logcat.
+      const esperarAviso = porId(p, "android:id/aerr_wait");
+      if (esperarAviso) {
+        console.log(`Aviso del sistema cerrado: ${porId(p, "android:id/alertTitle")?.texto}`);
+        this.pulsarNodo(esperarAviso);
+      }
       if (Date.now() > limite) throw new Error(`No aparece en ${segundos} s: ${descripcion}`);
       await esperar(500);
     }
@@ -122,7 +140,9 @@ export class Movil {
   }
 
   pulsarNodo(nodo) {
-    this.shell(`input tap ${nodo.x} ${nodo.y}`);
+    const punto = puntoDePulsacion(nodo, this.inicioBarra);
+    if (!punto) throw new Error(`Tapado por la barra de navegación: ${nodo.texto || nodo.desc || nodo.id}`);
+    this.shell(`input tap ${punto.x} ${punto.y}`);
   }
 
   async pulsar(patron, segundos) {
