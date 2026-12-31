@@ -46,13 +46,16 @@ describe("metadata documents (CA3)", () => {
       token_endpoint: `${ISSUER}/api/oauth/token`,
       revocation_endpoint: `${ISSUER}/api/oauth/revoke`,
       response_types_supported: ["code"],
-      grant_types_supported: ["authorization_code", "refresh_token"],
+      device_authorization_endpoint: `${ISSUER}/api/oauth/device`,
+      grant_types_supported: ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code"],
       code_challenge_methods_supported: ["S256"],
       token_endpoint_auth_methods_supported: ["none"],
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true,
     });
     expect(body.scopes_supported).toHaveLength(8);
+    // Only the device flow gives it, so no MCP client can ask for it.
+    expect(JSON.stringify(body)).not.toContain("dives:import");
     expect(body.registration_endpoint).toBeUndefined();
   });
 

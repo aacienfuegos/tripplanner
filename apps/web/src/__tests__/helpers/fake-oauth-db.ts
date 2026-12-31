@@ -17,6 +17,7 @@ const MODELS = [
   "oAuthAuthorizationRequest",
   "oAuthCode",
   "oAuthToken",
+  "oAuthDeviceCode",
   "accommodation",
   "agentAuditEntry",
 ] as const;
@@ -55,6 +56,18 @@ const defaults: Record<Model, () => Row> = {
   oAuthAuthorizationRequest: () => ({ state: null, createdAt: new Date(), consumedAt: null }),
   oAuthCode: () => ({ usedAt: null }),
   oAuthToken: () => ({ usedAt: null, createdAt: new Date() }),
+  oAuthDeviceCode: () => ({
+    scopes: [],
+    intervalSeconds: 5,
+    lastPolledAt: null,
+    createdAt: new Date(),
+    userId: null,
+    csrfTokenHash: null,
+    grantId: null,
+    approvedAt: null,
+    deniedAt: null,
+    consumedAt: null,
+  }),
   accommodation: () => ({ id: nextId("accommodation"), tripId: "", latitude: null, longitude: null }),
   agentAuditEntry: () => ({ id: nextId("entry"), createdAt: new Date(), tripId: null, changes: null }),
 };
@@ -70,6 +83,7 @@ const relations: Partial<Record<Model, Record<string, [Model, string, "one" | "m
   oAuthAuthorizationRequest: { client: ["oAuthClient", "clientId", "one"] },
   oAuthCode: { grant: ["agentGrant", "grantId", "one"] },
   oAuthToken: { grant: ["agentGrant", "grantId", "one"] },
+  oAuthDeviceCode: { grant: ["agentGrant", "grantId", "one"], client: ["oAuthClient", "clientId", "one"] },
 };
 
 const state = Object.fromEntries(MODELS.map((m) => [m, [] as Row[]])) as Record<Model, Row[]>;
@@ -95,6 +109,7 @@ function matchesField(value: unknown, cond: unknown): boolean {
 function matches(row: Row, where: Where = {}): boolean {
   return Object.entries(where).every(([key, cond]) => {
     if (cond === undefined) return true;
+    if (key === "OR" && Array.isArray(cond)) return cond.some((option) => matches(row, option as Where));
     if (!(key in row)) throw new Error(`fake oauth db: unknown field ${key}`);
     return matchesField(row[key], cond);
   });
