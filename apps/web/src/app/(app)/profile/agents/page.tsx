@@ -2,7 +2,7 @@ import { format } from "date-fns";
 import { es as esLocale, enUS } from "date-fns/locale";
 import { requireUser } from "@/lib/action-auth";
 import { getT } from "@/lib/locale";
-import { getOAuthConfig, INACTIVITY_MS } from "@/lib/oauth/config";
+import { getOAuthConfig, IMPORT_SCOPE, INACTIVITY_MS } from "@/lib/oauth/config";
 import { hostOf } from "@/lib/oauth/client-rules";
 import { isInactive, listManualClients, listUserGrants } from "@/lib/oauth/grants";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -21,6 +21,7 @@ function scopeLabels(t: WebTKeys, scopes: readonly string[]): string[] {
     "dives:read": `${t.agentsConsentDives}: ${t.agentsScopeDivesRead}`,
     "dives:write": `${t.agentsConsentDives}: ${t.agentsScopeTripsWrite}`,
     "dives:delete": `${t.agentsConsentDives}: ${t.agentsScopeTripsDelete}`,
+    [IMPORT_SCOPE]: t.agentsScopeDivesImport,
   };
   return scopes.flatMap((scope) => (labels[scope] ? [labels[scope]] : []));
 }
@@ -58,7 +59,9 @@ export default async function AgentConnectionsPage({
       clientOrigin:
         grant.client.kind === "CIMD"
           ? hostOf(grant.client.clientId)
-          : t.agentsConsentRegisteredByYou.replace("{date}", day(grant.client.createdAt)),
+          : grant.client.kind === "DEVICE"
+            ? t.agentsDeviceOrigin
+            : t.agentsConsentRegisteredByYou.replace("{date}", day(grant.client.createdAt)),
       status,
       authorized: t.agentsConnectionAuthorized.replace("{date}", day(grant.createdAt)),
       lastUsed: t.agentsConnectionLastUsed.replace("{date}", format(grant.lastUsedAt, "PPp", { locale: dfLocale })),
