@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { OAUTH_AUTH_URL, OAUTH_ORIGIN } from "./e2e/support/network";
 
 // Contra `next start` (build de producción), como recomienda la guía de Next:
 // el dev server compila cada ruta en la primera visita y alarga los timeouts.
@@ -27,11 +28,23 @@ export default defineConfig({
   webServer:
     process.env.E2E_EXTERNAL_SERVER === "true"
       ? undefined
-      : {
-          command: "npm run start",
-          url: "http://localhost:3000",
-          reuseExistingServer: !process.env.CI,
-          timeout: 120_000,
-          stdout: "pipe",
-        },
+      : [
+          {
+            command: "npm run start",
+            url: "http://localhost:3000",
+            reuseExistingServer: !process.env.CI,
+            timeout: 120_000,
+            stdout: "pipe",
+          },
+          // El consentimiento exige un AUTH_URL https (src/lib/oauth/config.ts). Se espera a los
+          // metadatos porque las páginas redirigen a ese https, donde no escucha nadie.
+          {
+            command: `npm run start -- -p ${new URL(OAUTH_ORIGIN).port}`,
+            url: `${OAUTH_ORIGIN}/.well-known/oauth-authorization-server`,
+            env: { AUTH_URL: OAUTH_AUTH_URL },
+            reuseExistingServer: !process.env.CI,
+            timeout: 120_000,
+            stdout: "pipe",
+          },
+        ],
 });

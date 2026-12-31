@@ -17,6 +17,8 @@ interface Props { tripId: string; activity?: Activity; tripStartDate: Date; curr
 export function ActivityForm({ tripId, activity: a, tripStartDate, currency, onSuccess }: Props) {
   const { t } = useT();
   const [isPending, startTransition] = useTransition();
+  // A new activity proposes the first day of the trip; one saved without a date keeps none.
+  const scheduledAt = a ? a.scheduledAt : tripStartDate;
 
   function handleSubmit(formData: FormData) {
     startTransition(async () => {
@@ -61,7 +63,7 @@ export function ActivityForm({ tripId, activity: a, tripStartDate, currency, onS
         <div className="space-y-1.5">
           <Label htmlFor="scheduledAt">{t.scheduledAt}</Label>
           <Input id="scheduledAt" name="scheduledAt" type="datetime-local"
-            defaultValue={a?.scheduledAt ? format(a.scheduledAt, "yyyy-MM-dd'T'HH:mm") : format(tripStartDate, "yyyy-MM-dd'T'HH:mm")} />
+            defaultValue={scheduledAt ? format(scheduledAt, "yyyy-MM-dd'T'HH:mm") : ""} />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="duration">{t.duration}</Label>

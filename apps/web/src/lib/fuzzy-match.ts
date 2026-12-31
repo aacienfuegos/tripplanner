@@ -27,12 +27,22 @@ export function levenshtein(a: string, b: string): number {
   return dp[n];
 }
 
+// "Act 01" and "Act 1" carry the same number; the order doesn't matter, as with words.
+function numbersOf(normalized: string): string {
+  return (normalized.match(/\d+/g) ?? []).map(Number).sort((a, b) => a - b).join(" ");
+}
+
 // Sorts words before comparing so "Hotel Marriott" ≈ "Marriott Hotel",
 // then applies Levenshtein for typos and minor AI variations.
 export function isFuzzyMatch(a: string, b: string, threshold = 0.85): boolean {
   const na = normalize(a).split(" ").sort().join(" ");
   const nb = normalize(b).split(" ").sort().join(" ");
   if (na === nb) return true;
+  // Two names that both carry numbers, and not the same ones, are two things:
+  // "Act 01" and "Act 02" are one letter apart, but they aren't a typo.
+  const numbersA = numbersOf(na);
+  const numbersB = numbersOf(nb);
+  if (numbersA && numbersB && numbersA !== numbersB) return false;
   const maxLen = Math.max(na.length, nb.length);
   return maxLen > 0 && 1 - levenshtein(na, nb) / maxLen >= threshold;
 }

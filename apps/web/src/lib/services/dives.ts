@@ -66,11 +66,11 @@ export async function createDiveLog(actor: Actor, input: DiveLogInput) {
       },
     }),
   );
-  await renumberDives(actor.userId);
+  const numbers = await renumberDives(actor.userId);
 
   revalidatePath("/dives");
   if (tripId) revalidatePath(`/trips/${tripId}/dives`);
-  return created;
+  return { ...created, diveNumber: numbers.get(created.id) ?? created.diveNumber };
 }
 
 // The web edits every field but the trip (that is link and unlink). An agent's

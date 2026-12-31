@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { isFuzzyMatch } from "@/lib/fuzzy-match";
 import {
   isDuplicateAccommodation,
+  isDuplicateActivity,
   isDuplicateCertification,
   isDuplicateDestination,
   isDuplicateDive,
@@ -32,6 +34,36 @@ describe("criteria of the AI import, unchanged", () => {
     expect(isDuplicateAccommodation(stored, { name: "Marriott Hotel", checkIn: "2026-06-07" })).toBe(true);
     expect(isDuplicateAccommodation(stored, { name: "Marriott Hotel" })).toBe(true);
     expect(isDuplicateAccommodation(stored, { name: "Marriott Hotel", checkIn: "2026-06-08" })).toBe(false);
+  });
+});
+
+describe("names with numbers", () => {
+  it.each([
+    ["Act 01", "Act 02"],
+    ["E2E act 01", "E2E act 02"],
+    ["Piles 1", "Piles 2"],
+    ["Inmersión 1 de 2", "Inmersión 2 de 2"],
+    ["Traje semi-seco 5mm", "Traje semi-seco 7mm"],
+  ])("%s and %s are two things", (a, b) => {
+    expect(isFuzzyMatch(a, b)).toBe(false);
+    expect(isFuzzyMatch(b, a)).toBe(false);
+  });
+
+  it.each([
+    ["Hotel Marriott", "Marriott Hotel"],
+    ["Hotel Mariott", "Hotel Marriott"],
+    ["Museo Nacional 01", "Museo Nacionl 1"],
+    ["Japón primavera 2026", "2026 Japon primavra"],
+    ["Teamlab Borderless", "Teamlab Borderless 2"],
+  ])("%s and %s are the same: equal numbers, or only one has them", (a, b) => {
+    expect(isFuzzyMatch(a, b)).toBe(true);
+    expect(isFuzzyMatch(b, a)).toBe(true);
+  });
+
+  it("holds for the activities of a trip", () => {
+    const stored = { name: "Act 01", scheduledAt: null };
+    expect(isDuplicateActivity(stored, { name: "Act 02" })).toBe(false);
+    expect(isDuplicateActivity(stored, { name: "act 01" })).toBe(true);
   });
 });
 
