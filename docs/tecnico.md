@@ -394,7 +394,13 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   `logcat`. Si falla un paso que abre la app desde cero, los demás se prueban igual y el job acaba en
   rojo.
 - Busca los textos en español tal como se ven: si cambia uno de los que usa, se cambia también en
-  `prueba.mjs`.
+  `prueba.mjs`. En los pasos que recorren las dos APK (los de "Base" y las funciones que comparten con
+  la cabeza: `irAViajes`, `crearDatos` y `comprobarDatos`), el patrón tiene que admitir el texto viejo
+  y el nuevo: si solo admite el nuevo, la base sale en rojo.
+- Barra de navegación: con botones y con gestos, la prueba exige que el "+" de "Viajes", las filas de
+  la hoja "Más" y el botón de guardar un vuelo queden enteros por encima de ella. Un `Modal` a pantalla
+  completa envuelve su contenido en `ModalScreen` (`apps/android/src/components/`), que deja libres
+  las barras del sistema.
 - Red: el mapa baja Leaflet de unpkg y las teselas de OpenFreeMap. Si unpkg no responde al runner, el
   contenido del mapa queda en aviso. El vuelo va entre códigos IATA y no llama a Nominatim.
 - Qué deja: los artefactos `android-full` y `android-dive-public`, 14 días, con las capturas,

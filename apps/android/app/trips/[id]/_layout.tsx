@@ -135,28 +135,30 @@ export default function TripTabsLayout() {
         <TouchableWithoutFeedback onPress={() => setSheetOpen(false)}>
           <View className="flex-1 bg-black/40 justify-end">
             <TouchableWithoutFeedback>
-              <View className={`rounded-t-3xl px-4 pt-3 pb-2 ${isDark ? "bg-zinc-900" : "bg-white"}`}>
+              <View className={`rounded-t-3xl px-4 pt-3 ${isDark ? "bg-zinc-900" : "bg-white"}`}>
                 <View className="w-10 h-1 bg-slate-200 dark:bg-zinc-700 rounded-full self-center mb-4" />
                 <Text className="text-xs font-semibold text-slate-400 dark:text-zinc-500 uppercase tracking-wider px-2 mb-2">
                   {t.moreSections}
                 </Text>
-                {MORE_SECTIONS.map((s) => (
-                  <TouchableOpacity
-                    key={s.name}
-                    onPress={() => openSection(s.name)}
-                    className="flex-row items-center gap-4 px-2 py-4 border-b border-slate-50 dark:border-zinc-800"
-                  >
-                    <View
-                      className="w-11 h-11 rounded-2xl items-center justify-center"
-                      style={{ backgroundColor: s.color + "18" }}
+                {/* Envuelve las filas: vacío mide 0 de alto y no reserva hueco para la barra del sistema. */}
+                <SafeAreaView edges={["bottom"]} className="pb-2">
+                  {MORE_SECTIONS.map((s) => (
+                    <TouchableOpacity
+                      key={s.name}
+                      onPress={() => openSection(s.name)}
+                      className="flex-row items-center gap-4 px-2 py-4 border-b border-slate-50 dark:border-zinc-800"
                     >
-                      <Ionicons name={s.icon as any} size={22} color={s.color} />
-                    </View>
-                    <Text className="text-base font-semibold text-slate-800 dark:text-slate-100">{s.label}</Text>
-                    <Ionicons name="chevron-forward" size={18} color={isDark ? "#52525b" : "#cbd5e1"} style={{ marginLeft: "auto" }} />
-                  </TouchableOpacity>
-                ))}
-                <SafeAreaView edges={["bottom"]} />
+                      <View
+                        className="w-11 h-11 rounded-2xl items-center justify-center"
+                        style={{ backgroundColor: s.color + "18" }}
+                      >
+                        <Ionicons name={s.icon as any} size={22} color={s.color} />
+                      </View>
+                      <Text className="text-base font-semibold text-slate-800 dark:text-slate-100">{s.label}</Text>
+                      <Ionicons name="chevron-forward" size={18} color={isDark ? "#52525b" : "#cbd5e1"} style={{ marginLeft: "auto" }} />
+                    </TouchableOpacity>
+                  ))}
+                </SafeAreaView>
               </View>
             </TouchableWithoutFeedback>
           </View>

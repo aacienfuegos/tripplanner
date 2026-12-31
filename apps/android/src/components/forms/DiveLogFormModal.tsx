@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import {
   Modal, View, Text, TextInput, TouchableOpacity, Alert,
-  ScrollView, KeyboardAvoidingView, Platform,
+  ScrollView,
 } from "react-native";
+import ModalScreen from "@/components/ModalScreen";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "nativewind";
 import { createDiveLog, updateDiveLog, listDiveLogEquipmentIds, DiveLog, DiveLogInput } from "@/db/dive-logs";
@@ -209,7 +210,7 @@ export default function DiveLogFormModal({ visible, tripId, onClose, onSaved, on
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 bg-white dark:bg-zinc-950">
+      <ModalScreen>
         <View className="flex-row items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-zinc-800">
           <Text className="text-lg font-semibold text-gray-900 dark:text-white">
             {initialData ? t.editDive : t.addDive}
@@ -444,7 +445,7 @@ export default function DiveLogFormModal({ visible, tripId, onClose, onSaved, on
             </TouchableOpacity>
           )}
         </View>
-      </KeyboardAvoidingView>
+      </ModalScreen>
 
       <DiveSiteFormModal
         visible={siteFormOpen}

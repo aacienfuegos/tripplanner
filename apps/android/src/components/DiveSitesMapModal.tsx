@@ -1,4 +1,5 @@
 import { Modal, View, Text, TouchableOpacity } from "react-native";
+import ModalScreen from "@/components/ModalScreen";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "nativewind";
@@ -141,7 +142,7 @@ export default function DiveSitesMapModal({ visible, onClose, sites, onViewSite 
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View className="flex-1 bg-white dark:bg-zinc-950">
+      <ModalScreen>
         <View className="flex-row items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-zinc-800">
           <Text className="text-lg font-semibold text-gray-900 dark:text-white">{t.viewDiveSitesMap}</Text>
           <TouchableOpacity onPress={onClose}>
@@ -161,7 +162,7 @@ export default function DiveSitesMapModal({ visible, onClose, sites, onViewSite 
             onMessage={handleMessage}
           />
         )}
-      </View>
+      </ModalScreen>
     </Modal>
   );
 }

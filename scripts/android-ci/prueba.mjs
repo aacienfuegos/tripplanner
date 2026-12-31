@@ -123,7 +123,14 @@ async function crearDatos() {
   await elegirFecha();
   await movil.bajarHasta("Asiento");
   await movil.escribir("Ref. reserva", REFERENCIA);
+  // Para comparar: lo mismo se captura después con la cabeza.
+  movil.capturar("base-formulario");
   await movil.pulsar("Guardar vuelo");
+  await movil.ver(RUTA);
+  await movil.pulsar("Más secciones");
+  await movil.ver("Maleta de viaje");
+  movil.capturar("base-hoja-mas");
+  movil.atras();
   await movil.ver(RUTA);
 }
 
@@ -159,25 +166,68 @@ function comprobarCifrado() {
   }
 }
 
+const SECCIONES = [
+  ["Gastos del viaje", "Sin gastos registrados"],
+  ["Maleta de viaje", "Lista de maleta vacía"],
+  ["Documentos", "Sin documentos"],
+  ["Tareas del viaje", "Sin tareas añadidas"],
+  ["Buceo", "Sin inmersiones vinculadas a este viaje"],
+];
+
+// Lo que se apoya en el borde inferior no puede quedar bajo la barra del sistema.
+async function comprobarBordes(navegacion) {
+  await irAViajes();
+  await movil.ver(VIAJE, 90);
+  movil.comprobarALaVista("el botón de añadir viaje", await movil.hasta("el botón de añadir", botonAnadir));
+  movil.capturar(`viajes-${navegacion}`);
+  await movil.pulsar(VIAJE);
+  await movil.ver(DESCRIPCION);
+  await movil.pulsar("Más secciones");
+  await movil.ver("Maleta de viaje");
+  movil.capturar(`hoja-mas-${navegacion}`);
+  for (const [seccion] of SECCIONES) movil.comprobarALaVista(`"${seccion}"`, await movil.ver(seccion));
+  movil.atras();
+  await irAPestana("Vuelos");
+  await movil.ver(RUTA);
+  await anadir();
+  const guardar = await movil.ver("Guardar vuelo");
+  movil.capturar(`formulario-${navegacion}`);
+  movil.comprobarALaVista('"Guardar vuelo"', guardar);
+  movil.atras();
+  await movil.ver(RUTA);
+}
+
+async function recorrerSecciones() {
+  for (const [seccion, texto] of SECCIONES) {
+    await movil.pulsar("Más secciones");
+    await movil.ver("Maleta de viaje");
+    await movil.pulsar(seccion);
+    await movil.ver(texto);
+  }
+}
+
+async function probarConGestos() {
+  await movil.ponerNavegacion("gestos");
+  try {
+    await comprobarBordes("gestos");
+    await recorrerSecciones();
+  } catch (error) {
+    // Antes de volver a los botones: anotarFallo ya no vería esta pantalla.
+    movil.capturar("fallo-con-gestos");
+    throw error;
+  } finally {
+    await movil.ponerNavegacion("botones");
+    await movil.abrir();
+  }
+}
+
 async function recorrerViaje() {
   await abrirViaje();
   for (const [nombre, texto] of [["Vuelos", RUTA], ["Alojam.", "Sin alojamientos"], ["Actividades", "Sin actividades"], ["Inicio", DESCRIPCION]]) {
     await irAPestana(nombre);
     await movil.ver(texto);
   }
-  for (const [seccion, texto] of [
-    ["Gastos del viaje", "Sin gastos registrados"],
-    ["Maleta de viaje", "Lista de maleta vacía"],
-    ["Documentos", "Sin documentos"],
-    ["Tareas del viaje", "Sin tareas añadidas"],
-    ["Buceo", "Sin inmersiones vinculadas a este viaje"],
-  ]) {
-    await movil.pulsar("Más secciones");
-    await movil.ver("Maleta de viaje");
-    if (seccion === "Gastos del viaje") movil.capturar("hoja-mas");
-    await movil.pulsar(seccion);
-    await movil.ver(texto);
-  }
+  await recorrerSecciones();
 }
 
 // El mapa baja Leaflet de unpkg. Si unpkg no responde tampoco al runner, el
@@ -345,6 +395,8 @@ async function prueba() {
   });
   await paso("Cabeza: siguen los datos", comprobarDatos);
   await pasoIndependiente("Pestañas del viaje y hoja Más", recorrerViaje);
+  await pasoIndependiente("Nada bajo la barra con botones", () => comprobarBordes("botones"));
+  await pasoIndependiente("Nada bajo la barra con gestos", probarConGestos);
   await pasoIndependiente("Mapa", abrirMapa);
   await pasoIndependiente("Ajustes", abrirAjustes);
   await pasoIndependiente("Enlaces a ajustes", abrirEnlaces);

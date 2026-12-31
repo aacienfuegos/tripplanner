@@ -1,4 +1,5 @@
 import { Modal, View, Text, TouchableOpacity, ScrollView } from "react-native";
+import ModalScreen from "@/components/ModalScreen";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "nativewind";
 import type { Suitcase } from "@/db/suitcases";
@@ -19,7 +20,7 @@ export default function SuitcasePickerModal({ visible, suitcases, onClose, onPic
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View className="flex-1 bg-white dark:bg-zinc-950">
+      <ModalScreen>
         <View className="flex-row items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-zinc-800">
           <Text className="text-lg font-semibold text-gray-900 dark:text-white">{t.pickSuitcase}</Text>
           <TouchableOpacity onPress={onClose}>
@@ -38,7 +39,7 @@ export default function SuitcasePickerModal({ visible, suitcases, onClose, onPic
             </TouchableOpacity>
           ))}
         </ScrollView>
-      </View>
+      </ModalScreen>
     </Modal>
   );
 }

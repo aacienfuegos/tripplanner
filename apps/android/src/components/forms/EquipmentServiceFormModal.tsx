@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { Modal, View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform } from "react-native";
+import { Modal, View, Text, TextInput, TouchableOpacity } from "react-native";
+import ModalScreen from "@/components/ModalScreen";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "nativewind";
 import { createEquipmentService } from "@/db/dive-equipment";
@@ -53,7 +54,7 @@ export default function EquipmentServiceFormModal({ visible, equipmentId, onClos
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 bg-white dark:bg-zinc-950">
+      <ModalScreen>
         <View className="flex-row items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-zinc-800">
           <Text className="text-lg font-semibold text-gray-900 dark:text-white">{t.equipmentAddService}</Text>
           <TouchableOpacity onPress={onClose}>
@@ -84,7 +85,7 @@ export default function EquipmentServiceFormModal({ visible, equipmentId, onClos
             <Text className="text-white font-semibold text-base">{t.save}</Text>
           </TouchableOpacity>
         </View>
-      </KeyboardAvoidingView>
+      </ModalScreen>
     </Modal>
   );
 }
