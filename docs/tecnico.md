@@ -352,8 +352,8 @@ la misma acción por su digest.
 **Atestación de la imagen de producción.** En `deploy-production.yml`, el trabajo `atestar` firma con
 `actions/attest` el digest que ha quedado en `latest`, el promovido o el que ha dado el `docker push`, y
 sube la atestación a GitHub y a `ghcr.io`. Si la imagen se ha construido ahí, espera a que pase `probar`.
-Es el único trabajo con `id-token: write` y no lleva `checkout` ni ejecuta nada del repo o de la imagen.
-La imagen de staging no se atesta. Para comprobar un digest antes de desplegarlo:
+Es el único trabajo de ese workflow con `id-token: write` y no lleva `checkout` ni ejecuta nada del repo
+o de la imagen. Para comprobar un digest antes de desplegarlo:
 
 ```bash
 gh attestation verify oci://ghcr.io/aacienfuegos/tripplanner@sha256:<digest> \
@@ -361,5 +361,20 @@ gh attestation verify oci://ghcr.io/aacienfuegos/tripplanner@sha256:<digest> \
   --signer-workflow aacienfuegos/tripplanner/.github/workflows/deploy-production.yml \
   --source-ref refs/heads/main
 ```
+
+**Atestación de la imagen de staging.** En el push a `develop`, el trabajo `atestar` de
+`deploy-staging.yml` firma igual, y con las mismas condiciones, el digest que ha dado el `docker push` de
+`:staging`. Si otro push cancela el run entre el `docker push` y la firma, `:staging` queda sin firmar
+hasta el build siguiente. Para comprobar un digest de staging:
+
+```bash
+gh attestation verify oci://ghcr.io/aacienfuegos/tripplanner@sha256:<digest> \
+  --repo aacienfuegos/tripplanner \
+  --signer-workflow aacienfuegos/tripplanner/.github/workflows/deploy-staging.yml \
+  --source-ref refs/heads/develop
+```
+
+Para producción, exige siempre `deploy-production.yml` y `refs/heads/main`: sin ellos se aceptaría una
+imagen de staging, que está firmada por el mismo repositorio.
 
 Entornos y ramas: `CLAUDE.md`, secciones "Entornos web", "Estrategia de ramas" y "Hotfix".
