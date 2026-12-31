@@ -60,9 +60,8 @@ jobs:
         working-directory: apps/web
         run: npx tsc --noEmit
 
-      # Android no se compila en CI (necesita el SDK nativo), pero el type check
-      # sí corre: sin él, apps/android acumula errores que nadie ve hasta que
-      # alguien intenta un build local.
+      # La app se compila y se prueba en android-ci.yml, pero solo en los PR que
+      # tocan Android. El type check corre en todos.
       - name: Type check Android
         working-directory: apps/android
         run: npx tsc --noEmit

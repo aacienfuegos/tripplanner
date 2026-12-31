@@ -1,0 +1,123 @@
+name: Android
+
+# Compila la app de la base y de la cabeza del PR y la prueba en un emulador.
+# Aquí solo se prepara la máquina: todo lo demás está en scripts/android-ci/.
+# Ver "Prueba de Android en el emulador" en docs/tecnico.md.
+# No es un check obligatorio: con el filtro de rutas, los PR que no tocan
+# Android se quedarían esperándolo.
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+    paths:
+      - 'apps/android/**'
+      - 'packages/shared/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/android-ci/**'
+      - '.github/workflows/android-ci.yml'
+
+concurrency:
+  group: android-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '26'
+
+jobs:
+  compilar:
+    name: Compilar ${{ matrix.variante }} (${{ matrix.version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variante: [full, dive-public]
+        version: [base, cabeza]
+    env:
+      VARIANTE: ${{ matrix.variante }}
+      VERSION: ${{ matrix.version }}
+    steps:
+      # Con el padre del commit de mezcla, que es la base que se compila.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Compilar
+        run: scripts/android-ci/compilar.sh "$VERSION" "$VARIANTE" "$RUNNER_TEMP/apk"
+
+      - name: Subir la APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-${{ matrix.variante }}-${{ matrix.version }}
+          path: ${{ runner.temp }}/apk/
+          if-no-files-found: error
+          retention-days: 3
+
+  emulador:
+    name: Emulador ${{ matrix.variante }}
+    needs: compilar
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variante: [full, dive-public]
+    env:
+      VARIANTE: ${{ matrix.variante }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Descargar las APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: apk-${{ matrix.variante }}-*
+          path: ${{ runner.temp }}/apk
+          merge-multiple: true
+
+      - name: Probar en el emulador
+        run: scripts/android-ci/emulador.sh "$VARIANTE" "$RUNNER_TEMP/apk" "$RUNNER_TEMP/resultados"
+
+      # Públicos, como el repo: la prueba solo usa datos inventados. Con always()
+      # se suben también si el job agota su tiempo, que cuenta como cancelado.
+      - name: Subir capturas y logcat
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-${{ matrix.variante }}
+          path: ${{ runner.temp }}/resultados/
+          if-no-files-found: warn
+          retention-days: 14
