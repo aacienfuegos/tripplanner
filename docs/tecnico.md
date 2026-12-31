@@ -322,8 +322,10 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   peticiones reales; las carreras contra PostgreSQL se comprueban en staging. Las llamadas MCP las
   hace `apps/web/src/__tests__/helpers/mcp-client.ts` contra la ruta, como la pasarela de
   Paperclip; las herramientas, una a una, van sobre `fake-service-db.ts`.
-- Android y `packages/shared`: no tienen tests propios ni script `test` en su `package.json`. Los
-  esquemas compartidos se prueban desde `apps/web/src/__tests__/`.
+- Android: no tiene tests unitarios ni script `test`. La app compilada se prueba en un emulador (ver
+  "Prueba de Android en el emulador").
+- `packages/shared`: no tiene tests propios. Los esquemas compartidos se prueban desde
+  `apps/web/src/__tests__/`.
 
 ### Pruebas e2e (web)
 
@@ -368,6 +370,35 @@ base de datos de Android depende de `country-names.ts` en su migración 7
 - Qué deja la CI: el artefacto `e2e` del run, 14 días, con el informe HTML (`playwright-report/`)
   y las capturas (`test-results/`) siempre, y trazas y vídeo solo de las pruebas que fallan. Lleva
   solo datos del seed y los ficticios de las pruebas (prefijo `E2E`, emails `@example.test`).
+
+### Prueba de Android en el emulador
+
+- Dónde: `scripts/android-ci/`. `.github/workflows/android-ci.yml` solo prepara la máquina y los
+  llama. Corre en los PR a `develop` y `main` que cambian `apps/android/`, `packages/shared/`,
+  `package.json`, `package-lock.json`, esos scripts o el workflow. No es un check obligatorio: con el
+  filtro de rutas, los demás PR se quedarían esperándolo.
+- `compilar.sh <base|cabeza> <variante> <salida>`: `npm ci`, `expo prebuild` con la plantilla del
+  `expo` instalado y `assembleRelease` solo para `x86_64`. La cabeza es la mezcla del PR con su rama
+  de destino, como en `ci.yml`; la base, esa rama sin el PR. Las APK van firmadas con la clave de
+  depuración pública de la plantilla, así que una se instala sobre la otra. No se publican.
+- `emulador.sh <variante> <APK> <resultados>`: pasa los tests de los propios scripts
+  (`pantalla.test.mjs`), crea un emulador con la imagen AOSP de Android 16, sin Google Play, y lanza
+  `prueba.mjs`.
+- `prueba.mjs`: maneja la app con `adb` y `uiautomator`. Con la APK de la base crea un viaje y un
+  vuelo con referencia cifrada y fecha del selector; instala encima la de la cabeza y comprueba que
+  siguen. Después abre las pestañas del viaje, la hoja "Más", el mapa, los ajustes y los enlaces
+  `tripplanner://` o `sub://`. En `dive-public`, también las pestañas de buceo y `/pro` sin Google
+  Play; en `full`, la copia de seguridad: guardar, importar tras borrar los datos y compartir.
+- Qué la pone en rojo: un texto esperado que no aparece, el proceso de la app que se cierra, un
+  `FATAL EXCEPTION`, un fallo nativo o un ANR de la app, y cualquier error de `ReactNativeJS` en
+  `logcat`. Si falla un paso que abre la app desde cero, los demás se prueban igual y el job acaba en
+  rojo.
+- Busca los textos en español tal como se ven: si cambia uno de los que usa, se cambia también en
+  `prueba.mjs`.
+- Red: el mapa baja Leaflet de unpkg y las teselas de OpenFreeMap. Si unpkg no responde al runner, el
+  contenido del mapa queda en aviso. El vuelo va entre códigos IATA y no llama a Nominatim.
+- Qué deja: los artefactos `android-full` y `android-dive-public`, 14 días, con las capturas,
+  `logcat.txt` y, si falla, el volcado de la pantalla. Solo datos inventados.
 
 ## Despliegue
 

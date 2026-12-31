@@ -144,10 +144,12 @@ apps/web/
 # Infraestructura (en la raíz del monorepo)
 .github/workflows/
 ├── ci.yml                  # PRs a develop/main: type check, tests, audit, build, smoke test, imagen y migraciones sin red
+├── android-ci.yml          # PRs a develop/main que tocan Android: compila la app y la prueba en un emulador
 ├── hotfix.yml              # PRs hotfix/* a main: construye, prueba y publica :hotfix-<árbol>
 ├── deploy-staging.yml      # Push a develop → build + push ghcr.io/.../tripplanner:staging
 └── deploy-production.yml   # Push a main → promueve la imagen del hotfix o la construye y prueba (:latest)
 .github/actions/probar-imagen/  # Arranca una imagen y le pasa Trivy, las migraciones sin red y las e2e
+scripts/android-ci/         # Lo que ejecuta android-ci.yml: compilar.sh, emulador.sh y prueba.mjs
 docker/
 ├── entrypoint.sh           # Prod: prisma migrate deploy + next start (WORKDIR=/app/apps/web)
 └── entrypoint.dev.sh       # Dev: prisma generate + migrate + next dev
