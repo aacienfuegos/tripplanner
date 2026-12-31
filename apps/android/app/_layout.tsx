@@ -25,8 +25,6 @@ function AppRoot() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    // TEMPORAL (CIE-2650, CA9): se quita en el commit siguiente.
-    throw new Error("Arranque roto a propósito");
     initDatabase();
     clearShareTemp();
     // Dataset rico reseedado en cada arranque en dev — mismo enfoque que la
