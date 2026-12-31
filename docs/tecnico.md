@@ -48,7 +48,7 @@ recoge solo lo que no está allí y sale del código.
   subir también ahí la versión**, también en los PR de Dependabot. Si no, `npm ci --strict-allow-scripts`
   para el build. `better-sqlite3` va denegado porque su paquete ya trae el binario compilado.
   `scripts/comprobar-migraciones.sh <imagen>` aplica las migraciones a una base vacía sin salida a
-  internet; corre en `.github/actions/probar-imagen/`.
+  internet; corre en cada PR (`ci.yml`), antes de publicar staging y en `.github/actions/probar-imagen/`.
 - **El gate de `npm audit` necesita red.** `scripts/npm-audit.mjs` cruza cada entrada del lockfile
   que no es un workspace con su manifiesto de `registry.npmjs.org` (aristas y `hasInstallScript`),
   porque `npm ci` monta el árbol con lo que dice el lockfile. Si el registry no responde, falla
