@@ -86,7 +86,12 @@ export class Movil {
     const salida = this.shell(`am start -W ${destino}`, { timeout: 120_000 });
     if (/^Error/m.test(salida)) throw new Error(`No se ha podido abrir la app: ${salida}`);
     this.pid = this.pidActual();
-    if (!this.pid) throw new Error("La app se ha cerrado al arrancar");
+    if (!this.pid) {
+      // Si la causa está en logcat, el error la dice.
+      await esperar(1000);
+      this.comprobarSalud();
+      throw new Error("La app se ha cerrado al arrancar");
+    }
   }
 
   comprobarSalud() {
