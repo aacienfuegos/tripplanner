@@ -1,0 +1,179 @@
+// Maneja el emulador con adb: pantalla, pulsaciones, logcat y capturas.
+import { execFileSync, spawn } from "node:child_process";
+import { closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as esperar } from "node:timers/promises";
+import { buscar, campo, fallosDeLaApp, leerPantalla } from "./pantalla.mjs";
+
+export { esperar };
+
+export class Movil {
+  constructor(paquete, resultados) {
+    this.paquete = paquete;
+    this.resultados = resultados;
+    this.rutaLog = join(resultados, "logcat.txt");
+    this.pid = null;
+    this.capturas = 0;
+  }
+
+  adb(args, { timeout = 60_000 } = {}) {
+    return execFileSync("adb", args, { timeout, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+  }
+
+  // La orden la interpreta el shell del móvil: aquí solo entran literales de
+  // prueba.mjs, nunca texto leído de la pantalla.
+  shell(orden, opciones) {
+    return this.adb(["shell", orden], opciones).toString().replaceAll("\r", "").trim();
+  }
+
+  preparar() {
+    this.adb(["root"]);
+    this.adb(["wait-for-device"]);
+    for (const escala of ["window_animation_scale", "transition_animation_scale", "animator_duration_scale"]) {
+      this.shell(`settings put global ${escala} 0`);
+    }
+    // Un aviso de otra app ("System UI no responde") taparía la nuestra.
+    this.shell("settings put global hide_error_dialogs 1");
+    this.shell("settings put secure show_ime_with_hard_keyboard 0");
+    this.shell("svc power stayon true");
+    this.shell("input keyevent KEYCODE_WAKEUP");
+    this.shell("wm dismiss-keyguard");
+    this.shell("logcat -G 16M");
+    this.shell("logcat -c");
+    const salida = openSync(this.rutaLog, "w");
+    this.logcat = spawn("adb", ["logcat", "-v", "threadtime", "-b", "main,system,crash"], { stdio: ["ignore", salida, "ignore"] });
+    closeSync(salida);
+  }
+
+  cerrar() {
+    this.logcat?.kill();
+  }
+
+  instalar(apk) {
+    this.adb(["install", "-r", apk], { timeout: 300_000 });
+  }
+
+  // La app sigue el idioma del sistema, y borrar sus datos lo devuelve al del
+  // emulador, que está en inglés.
+  ponerEnEspanol() {
+    this.shell(`cmd locale set-app-locales ${this.paquete} --user 0 --locales es-ES`);
+  }
+
+  pidActual() {
+    try {
+      return this.shell(`pidof ${this.paquete}`) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  parar() {
+    this.pid = null;
+    this.shell(`am force-stop ${this.paquete}`);
+  }
+
+  // Siempre en frío. Con un enlace, como si lo abriera otra app.
+  async abrir(enlace) {
+    this.parar();
+    const destino = enlace
+      ? `-a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '${enlace}' ${this.paquete}`
+      : `-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${this.paquete}/.MainActivity`;
+    const salida = this.shell(`am start -W ${destino}`, { timeout: 120_000 });
+    if (/^Error/m.test(salida)) throw new Error(`No se ha podido abrir la app: ${salida}`);
+    this.pid = this.pidActual();
+    if (!this.pid) throw new Error("La app se ha cerrado al arrancar");
+  }
+
+  comprobarSalud() {
+    const fallos = fallosDeLaApp(readFileSync(this.rutaLog, "utf8"), this.paquete);
+    if (fallos.length > 0) throw new Error(`Fallo de la app en logcat:\n${fallos.slice(0, 5).join("\n")}`);
+    if (this.pid && this.pidActual() !== this.pid) throw new Error("La app se ha cerrado");
+  }
+
+  // uiautomator falla mientras algo se mueve en la pantalla: se da por vacía y
+  // quien espera un texto vuelve a mirar.
+  volcado() {
+    try {
+      const xml = this.adb(["exec-out", "uiautomator", "dump", "/dev/tty"], { timeout: 30_000 }).toString();
+      return xml.includes("</hierarchy>") ? xml.slice(0, xml.indexOf("</hierarchy>") + 12) : "";
+    } catch {
+      return "";
+    }
+  }
+
+  pantalla() {
+    return leerPantalla(this.volcado());
+  }
+
+  // Mira la pantalla hasta que `condicion` devuelve algo.
+  async hasta(descripcion, condicion, segundos = 30) {
+    const limite = Date.now() + segundos * 1000;
+    for (;;) {
+      const encontrado = condicion(this.pantalla());
+      if (encontrado) return encontrado;
+      this.comprobarSalud();
+      if (Date.now() > limite) throw new Error(`No aparece en ${segundos} s: ${descripcion}`);
+      await esperar(500);
+    }
+  }
+
+  ver(patron, segundos) {
+    return this.hasta(String(patron), (p) => buscar(p, patron), segundos);
+  }
+
+  pulsarNodo(nodo) {
+    this.shell(`input tap ${nodo.x} ${nodo.y}`);
+  }
+
+  async pulsar(patron, segundos) {
+    this.pulsarNodo(await this.ver(patron, segundos));
+  }
+
+  async pulsarSi(descripcion, condicion, segundos) {
+    this.pulsarNodo(await this.hasta(descripcion, condicion, segundos));
+  }
+
+  atras() {
+    this.shell("input keyevent KEYCODE_BACK");
+  }
+
+  async bajarHasta(patron) {
+    for (let i = 0; i < 8; i += 1) {
+      const p = this.pantalla();
+      const alto = Math.max(0, ...p.map((n) => n.y2));
+      const nodo = buscar(p, patron);
+      if (nodo && nodo.y < alto * 0.9) return nodo;
+      const ancho = Math.max(0, ...p.map((n) => n.x2));
+      if (alto) this.shell(`input swipe ${ancho >> 1} ${Math.round(alto * 0.7)} ${ancho >> 1} ${Math.round(alto * 0.4)} 500`);
+      await esperar(700);
+    }
+    throw new Error(`No aparece al bajar: ${patron}`);
+  }
+
+  // Escribe y comprueba lo que ha quedado: con campos controlados, React Native
+  // puede perder una tecla si el emulador va justo.
+  async escribir(etiqueta, texto) {
+    if (!/^[A-Za-z0-9 ]+$/.test(texto)) throw new Error(`Texto no admitido: ${texto}`);
+    const mirar = () => this.hasta(`el campo "${etiqueta}"`, (p) => campo(p, etiqueta));
+    for (let intento = 0; intento < 3; intento += 1) {
+      this.pulsarNodo(await mirar());
+      await esperar(500);
+      if (intento > 0) {
+        this.shell("input keyevent KEYCODE_MOVE_END");
+        this.shell(`input keyevent ${Array(texto.length + 5).fill("KEYCODE_DEL").join(" ")}`);
+      }
+      this.shell(`input text ${texto.replaceAll(" ", "%s")}`);
+      await esperar(500);
+      const leido = (await mirar()).texto;
+      if (leido === texto || /^[•*]+$/.test(leido) && leido.length === texto.length) return;
+    }
+    throw new Error(`No se ha podido escribir en "${etiqueta}"`);
+  }
+
+  capturar(nombre) {
+    this.capturas += 1;
+    const base = join(this.resultados, `${String(this.capturas).padStart(2, "0")}-${nombre}`);
+    writeFileSync(`${base}.png`, this.adb(["exec-out", "screencap", "-p"]));
+    return base;
+  }
+}

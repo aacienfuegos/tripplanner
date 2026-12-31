@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { botonAnadir, buscar, campo, fallosDeLaApp, leerPantalla, pestana, porId } from "./pantalla.mjs";
+
+const nodo = (a, dentro = "") => {
+  const todo = { text: "", "resource-id": "", class: "android.view.View", "content-desc": "", clickable: "false", enabled: "true", ...a };
+  const atributos = Object.entries(todo).map(([k, v]) => `${k}="${v}"`).join(" ");
+  return dentro ? `<node ${atributos}>${dentro}</node>` : `<node ${atributos} />`;
+};
+const pantalla = (...nodos) =>
+  leerPantalla(`<?xml version='1.0'?><hierarchy rotation="0">${nodo({ bounds: "[0,0][1080,2400]" }, nodos.join(""))}</hierarchy>`);
+
+test("lee entidades, posición y descendientes", () => {
+  const p = pantalla(nodo({ bounds: "[10,20][30,60]", clickable: "true" }, nodo({ text: "Más &amp; m&#225;s", bounds: "[10,20][30,60]" })));
+  assert.equal(p.length, 3);
+  assert.deepEqual([p[1].x, p[1].y, p[1].pulsable], [20, 40, true]);
+  assert.equal(p[1].dentro[0].texto, "Más & más");
+  assert.equal(p[0].dentro.length, 2);
+});
+
+test("busca el texto entero sin mayúsculas y no una parte", () => {
+  const p = pantalla(
+    nodo({ text: "Importar copia", bounds: "[0,0][10,10]" }),
+    nodo({ text: "IMPORTAR", bounds: "[0,20][10,30]" }),
+    nodo({ text: "LIS  →  MAD", bounds: "[0,40][10,50]" }),
+    nodo({ text: "Oculto", bounds: "[0,0][0,0]" }),
+    nodo({ "resource-id": "android:id/button1", bounds: "[0,60][10,70]" }));
+  assert.equal(buscar(p, "Importar").texto, "IMPORTAR");
+  assert.ok(buscar(p, /LIS\s+→\s+MAD/));
+  assert.equal(buscar(p, "Oculto"), undefined);
+  assert.equal(porId(p, "android:id/button1").y, 65);
+});
+
+test("el campo es el de su columna, debajo de la etiqueta", () => {
+  const editar = "android.widget.EditText";
+  const p = pantalla(
+    nodo({ text: "Origen *", bounds: "[50,100][200,140]" }),
+    nodo({ text: "MAD", class: editar, bounds: "[50,150][500,250]" }),
+    nodo({ text: "Destino *", bounds: "[550,100][700,140]" }),
+    nodo({ text: "NRT", class: editar, bounds: "[550,150][1000,250]" }),
+    nodo({ text: "Ref. reserva", bounds: "[50,300][200,340]" }),
+    nodo({ text: "ABC123", class: editar, bounds: "[50,350][500,450]" }));
+  assert.equal(campo(p, "Destino *").texto, "NRT");
+  assert.equal(campo(p, "Ref. reserva").texto, "ABC123");
+  assert.equal(campo(p, "Otra"), undefined);
+});
+
+test("el botón de añadir no se confunde con una pestaña ni con la cabecera", () => {
+  const icono = (b) => nodo({ text: "\uf103", bounds: b });
+  const p = pantalla(
+    nodo({ clickable: "true", bounds: "[980,100][1060,180]" }, icono("[980,100][1060,180]")),
+    nodo({ clickable: "true", bounds: "[900,2050][1047,2197]" }, icono("[930,2080][1000,2150]")),
+    nodo({ clickable: "true", bounds: "[864,2230][1080,2400]" }, icono("[940,2240][1000,2300]") + nodo({ text: "Más", bounds: "[940,2310][1000,2350]" })));
+  assert.deepEqual([botonAnadir(p).x1, botonAnadir(p).y1], [900, 2050]);
+});
+
+test("la pestaña es la de la barra, no el título", () => {
+  const p = pantalla(nodo({ text: "Vuelos", bounds: "[0,500][200,560]" }), nodo({ text: "Vuelos", bounds: "[216,2310][432,2350]" }));
+  assert.equal(pestana(p, "Vuelos").y1, 2310);
+  assert.equal(pestana(pantalla(nodo({ text: "Vuelos", bounds: "[0,500][200,560]" })), "Vuelos"), undefined);
+});
+
+test("logcat: solo cuentan los fallos de la app", () => {
+  const linea = (nivel, etiqueta, mensaje) => `12-31 17:00:00.000  1234  1250 ${nivel} ${etiqueta}: ${mensaje}`;
+  const app = "com.aacienfuegos.sub";
+  const cierre = (proceso) => [linea("E", "AndroidRuntime", "FATAL EXCEPTION: main"), linea("E", "AndroidRuntime", `Process: ${proceso}, PID: 1234`)].join("\n");
+  assert.equal(fallosDeLaApp(cierre(app), app).length, 1);
+  assert.equal(fallosDeLaApp(cierre("com.android.systemui"), app).length, 0);
+  assert.equal(fallosDeLaApp(linea("E", "ReactNativeJS", "TypeError: undefined is not a function"), app).length, 1);
+  assert.equal(fallosDeLaApp(linea("W", "ReactNativeJS", "aviso"), app).length, 0);
+  assert.equal(fallosDeLaApp(linea("F", "DEBUG   ", `pid: 1, tid: 2, name: x  >>> ${app} <<<`), app).length, 1);
+  assert.equal(fallosDeLaApp(linea("E", "ActivityManager", `ANR in ${app} (${app}/.MainActivity)`), app).length, 1);
+});
