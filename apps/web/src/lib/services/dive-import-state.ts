@@ -1,7 +1,9 @@
 import "server-only";
+import { z } from "zod";
 import { decodeProfile, type DivingLogRawProfile } from "@/lib/divinglog-parser";
 import type { Db } from "@/lib/services/audit";
-import { importedDiveRow, profileSampleRows, type ImportedDive, type ImportedTrip } from "@/lib/services/dive-import-rows";
+import { divingLogEntrySchema, divingLogTripSchema } from "@/lib/schemas";
+import { importedDiveRow, profileSampleRows, type ImportedDive } from "@/lib/services/dive-import-rows";
 import { createYielder } from "@/lib/yield";
 
 // What the sync of a device (dive-sync.ts) and the user's answers about it
@@ -20,11 +22,21 @@ export async function lockDiveImports(tx: Db, userId: string): Promise<void> {
 
 // The payload of a pending dive: enough to create it later without the file.
 // Its trip comes too, because a trip is only proposed for dives that went in.
-export type PendingDive = {
-  readonly dive: ImportedDive;
-  readonly profile: DivingLogRawProfile | null;
-  readonly trip: ImportedTrip | null;
-};
+export const importedDiveSchema = divingLogEntrySchema.omit({ profileSamples: true });
+export const pendingDiveSchema = z.object({
+  dive: importedDiveSchema,
+  profile: z
+    .object({
+      samples: z.number(),
+      depth: z.string(),
+      intervalSeconds: z.number(),
+      temp: z.string().nullable(),
+      ndl: z.string().nullable(),
+    })
+    .nullable(),
+  trip: divingLogTripSchema.nullable(),
+});
+export type PendingDive = z.output<typeof pendingDiveSchema>;
 
 export type DiveToInsert = {
   readonly dive: ImportedDive;

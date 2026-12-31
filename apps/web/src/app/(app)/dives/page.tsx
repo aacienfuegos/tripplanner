@@ -15,8 +15,12 @@ import { getT } from "@/lib/locale";
 import { computeDiveStats } from "@/lib/dive-stats";
 import { getAgentLabels } from "@/lib/agent-labels";
 import { AgentLabelsProvider } from "@/components/agents/agent-badge";
+import { PendingImports } from "@/components/dives/pending-imports";
+import { pendingImportCards } from "@/lib/pending-import-cards";
+import { listPendingImports } from "@/lib/services/dive-import-items";
 
 const TAB_VALUES = ["log", "sites", "equipment", "certifications", "stats", "media"] as const;
+const PENDING_IMPORTS_SHOWN = 20;
 
 export default async function DivesPage({
   searchParams,
@@ -27,7 +31,7 @@ export default async function DivesPage({
   const { tab } = await searchParams;
   const requestedTab = TAB_VALUES.includes(tab as (typeof TAB_VALUES)[number]) ? tab! : "log";
 
-  const [t, dives, sites, certifications, equipment, areas, sitesWithCount, allEquipment, clipCountMap, mediaDays] = await Promise.all([
+  const [t, dives, sites, certifications, equipment, areas, sitesWithCount, allEquipment, clipCountMap, mediaDays, pendingImports] = await Promise.all([
     getT(),
     prisma.diveLog.findMany({
       where: { userId },
@@ -59,6 +63,7 @@ export default async function DivesPage({
     }),
     getDiveClipCounts(userId),
     getMediaLibrary(userId),
+    listPendingImports(userId, PENDING_IMPORTS_SHOWN),
   ]);
   const clipCounts = Object.fromEntries(clipCountMap);
   const agentLabels = await getAgentLabels(userId, dives, areas, sitesWithCount, allEquipment, certifications);
@@ -96,6 +101,7 @@ export default async function DivesPage({
         <Waves className="h-5 w-5 text-primary" />
         <h1 className="text-2xl font-bold">{t.dives}</h1>
       </div>
+      <PendingImports cards={pendingImportCards(t, pendingImports.items)} total={pendingImports.total} />
       <Tabs defaultValue={defaultTab}>
         <TabsList className="max-sm:group-data-horizontal/tabs:h-10">
           <TabsTrigger value="log" aria-label={t.diveLogsTab} className="group/trigger gap-1.5 px-2.5 sm:px-1.5">

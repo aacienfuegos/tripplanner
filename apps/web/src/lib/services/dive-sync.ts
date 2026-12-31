@@ -9,7 +9,6 @@ import type { ImportActor } from "@/lib/oauth/verify";
 import { prisma } from "@/lib/prisma";
 import {
   divingLogCertificationSchema,
-  divingLogEntrySchema,
   divingLogSiteSchema,
   divingLogTripSchema,
 } from "@/lib/schemas";
@@ -22,7 +21,13 @@ import {
   type ImportedSite,
   type ImportedTrip,
 } from "@/lib/services/dive-import-rows";
-import { insertImportedDives, lockDiveImports, type DiveToInsert, type PendingDive } from "@/lib/services/dive-import-state";
+import {
+  importedDiveSchema,
+  insertImportedDives,
+  lockDiveImports,
+  type DiveToInsert,
+  type PendingDive,
+} from "@/lib/services/dive-import-state";
 import { createYielder } from "@/lib/yield";
 
 // The sync of a device: only what is new goes in, what already is there stays as
@@ -70,8 +75,6 @@ type SyncFile = {
   readonly trips: readonly ImportedTrip[];
 };
 
-const diveSchema = divingLogEntrySchema.omit({ profileSamples: true });
-
 // The same schemas as the web import. A row whose id comes twice counts once.
 export async function readSyncFile(raw: DivingLogRawResult): Promise<SyncFile> {
   const pause = createYielder();
@@ -85,7 +88,7 @@ export async function readSyncFile(raw: DivingLogRawResult): Promise<SyncFile> {
   };
   return {
     sites: await unique(raw.sites, (row) => divingLogSiteSchema.parse(row)),
-    dives: await unique(raw.entries, (row) => ({ dive: diveSchema.parse(row), profile: row.profile })),
+    dives: await unique(raw.entries, (row) => ({ dive: importedDiveSchema.parse(row), profile: row.profile })),
     certifications: await unique(raw.certifications, (row) => divingLogCertificationSchema.parse(row)),
     trips: await unique(raw.trips, (row) => divingLogTripSchema.parse(row)),
   };
