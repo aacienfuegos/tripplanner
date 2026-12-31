@@ -22,8 +22,8 @@ recoge solo lo que no está allí y sale del código.
   `connect-src` limitado al propio origen y a los dos orígenes de teselas del mapa, workers `blob:`
   y `frame-ancestors 'none'`. Un recurso externo nuevo que haga peticiones desde el navegador
   exige tocar `buildCsp` en ese fichero.
-- **El proxy no cubre `/api`.** Su `matcher` excluye `/api`, `_next/static`, `_next/image` y
-  `favicon.ico` (`apps/web/src/proxy.ts`); cada ruta de `apps/web/src/app/api/` hace su propia
+- **El proxy no cubre `/api` ni `/.well-known`.** Su `matcher` excluye `/api`, `/.well-known`,
+  `_next/static`, `_next/image` y `favicon.ico` (`apps/web/src/proxy.ts`); cada ruta de `apps/web/src/app/api/` hace su propia
   comprobación (ver `docs/datos.md`, "Autenticación").
 - **Polyfills de `Intl` en Android.** `Intl.DisplayNames` e `Intl.Locale` se cargan con
   `@formatjs` al arrancar (`apps/android/app/_layout.tsx`) porque Hermes no los trae.
@@ -45,7 +45,141 @@ recoge solo lo que no está allí y sale del código.
 - **El gate de `npm audit` necesita red.** `scripts/npm-audit.mjs` cruza cada entrada del lockfile
   que no es un workspace con su manifiesto de `registry.npmjs.org` (aristas y `hasInstallScript`),
   porque `npm ci` monta el árbol con lo que dice el lockfile. Si el registry no responde, falla
-  cerrado (#430).
+  cerrado (#430). Las entradas `inBundle`, que npm escribe sin `resolved` ni `integrity`, se
+  comprueban contra el tarball de su paquete padre: el gate lo descarga, lo verifica con la
+  `integrity` del padre y exige que cada una esté dentro con su `name`, su `version` y sus aristas.
+  El gate solo ve los empaquetados que lista el lockfile: lo que trae un tarball sin entrada en el
+  lockfile lo instala npm sin que el gate ni `npm audit` lo vean.
+- **La compra del Pro se comprueba solo en el móvil.** Sub no tiene servidor: el Pro sale de
+  `getAvailablePurchases` de Google Play (`apps/android/src/contexts/ProContext.tsx`), sin validar
+  el token de compra con la API de Google, y se guarda en AsyncStorage para seguir con Pro sin
+  conexión. En un móvil rooteado o con un APK modificado ese estado se puede falsear: está
+  aceptado en los requisitos de CIE-1354. La consulta a Play es lo único que lo cambia: un error
+  de conexión deja el guardado. Las compras pagadas que Play aún no tiene confirmadas se confirman
+  (`finishTransaction`) en cada consulta, porque Play reembolsa sola a los tres días la que no se
+  confirma.
+- **Formato de la copia de seguridad de Android.** Fichero `.tpcopia` cifrado con la contraseña del
+  usuario (AES-256-GCM, clave por scrypt de `@noble/hashes`), con un tope de 64 MiB
+  (`MAX_BACKUP_BYTES`) que se comprueba antes de leerlo; formato en `docs/datos.md`, "Copia de
+  seguridad". No hace ninguna llamada de red: se guarda en una carpeta del selector del sistema
+  (`expo-file-system`) o se pasa a la hoja de compartir de Android (`expo-sharing`), cuyo temporal
+  se escribe ya cifrado en la caché y se borra al cerrarse la hoja o en el siguiente arranque. El
+  scrypt corre en JavaScript (Hermes, sin JIT); cuánto tarda en un móvil real está sin medir.
+  Dependencias de Android que añade: `@noble/hashes` 2.x (sin dependencias ni código nativo),
+  `expo-file-system` (ya venía con `expo`; pasa a directa) y `expo-sharing`.
+
+## Capa de servicio
+
+Las escrituras de viajes, de sus secciones y de buceo están en `apps/web/src/lib/services/`, un
+fichero por área, con `import "server-only"`. Las server actions de `apps/web/src/actions/` son una
+capa fina: parsean el formulario con su esquema de `apps/web/src/lib/schemas.ts`, lo convierten a la
+entrada tipada y llaman al servicio con el actor web. Las herramientas MCP del acceso de agentes
+usan la misma capa con el actor de agente (ver "Servidor MCP").
+
+- **Entrada tipada**: `apps/web/src/lib/agent-schemas.ts`, con números, booleanos y fechas locales
+  (`YYYY-MM-DD` o `YYYY-MM-DDTHH:mm`, como los formularios), los mismos obligatorios y enums que los
+  formularios, `http` o `https` en los enlaces y límites de 200 caracteres en textos cortos, 5000
+  en notas y descripciones, 2048 en URL y 100 elementos en listas. No llevan valores por defecto:
+  al crear se usan los de la base de datos.
+- **Edición parcial**: lo que no llega en la entrada no se escribe (Prisma omite los `undefined`).
+  Cada campo se valida con su esquema y ninguno depende de otro, así que el resultado completo es
+  válido. Solo se lee lo guardado cuando un efecto lo necesita: importe y moneda de un gasto,
+  dirección de un sitio, día y hora de una inmersión.
+- **Errores** (`apps/web/src/lib/services/errors.ts`): `NotFoundError`, `InputError` (campo y
+  motivo), `DuplicateError` (el existente), `LimitError`, `ScopeError` y `ConflictError` (lo
+  vinculado que impide a un agente borrar). Un P2025 de Prisma se convierte en `NotFoundError`.
+- **Efectos**: los servicios hacen lo que hacían las acciones: geocodificar alojamientos,
+  actividades y sitios, convertir gastos a la moneda del viaje y recalcularlos al cambiarla,
+  reordenar destinos, renumerar inmersiones, desmarcar el equipaje que cambia de maleta y
+  `revalidatePath`. Con un agente, el equipaje va a "Sin maleta" y su edición no cambia la maleta.
+- **Duplicados**: los criterios por tipo de elemento son funciones puras en
+  `apps/web/src/lib/duplicates.ts`; `checkDuplicates` de la importación IA usa las de sus seis
+  secciones, y las herramientas de crear de los agentes, todas
+  (`apps/web/src/lib/services/agent-duplicates.ts`). La web no busca duplicados al crear.
+- **Registro y marca** (`apps/web/src/lib/services/audit.ts`): con un agente, la escritura y su
+  entrada de `AgentAuditEntry` van en una transacción interactiva; en una edición, la entrada
+  guarda los campos que cambian con su valor de antes y de después, sin los que deriva el propio
+  servicio (coordenadas, conversión, número de inmersión, orden). La web escribe sin transacción,
+  como antes, y pone `agentGrantId` a `null` en todo lo que toca, interruptores incluidos. Cada
+  escritura de agente borra las entradas del usuario de más de 90 días, sin proceso programado.
+- **Tests**: los de servicios usan `apps/web/src/__tests__/helpers/fake-service-db.ts`, una base
+  en memoria con dos usuarios, y corren cada caso como los dos. Vitest resuelve `server-only` a
+  un módulo vacío (`apps/web/vitest.config.ts`), como hace Next en el servidor.
+
+## Servidor de autorización OAuth
+
+El flujo y los modelos están en `docs/datos.md`, "Acceso de agentes (OAuth)". Aquí, lo que
+condiciona el despliegue y el mantenimiento (`apps/web/src/lib/oauth/`).
+
+- **Emisor.** Es `AUTH_URL`, que tiene que ser `https`; el recurso, `${AUTH_URL}/api/mcp`. El
+  emisor nunca sale de la cabecera `Host`. Sin `AUTH_URL` o con una que no sea `https`, las rutas
+  de OAuth responden 503, `/oauth/authorize` lo dice y `/profile/agents` avisa de que no está
+  configurado; en local (`http://localhost`) queda apagado. Un token está ligado al recurso:
+  si cambia el dominio, hay que volver a autorizar.
+- **Tokens.** 32 bytes de `crypto.randomBytes` con prefijo (`tpac_`, `tpat_`, `tprt_`) para que los
+  detecte el escaneo de secretos. En la base de datos solo va su SHA-256, que se calcula antes de
+  cualquier consulta. La única comparación directa de un secreto es la del `code_verifier`, en
+  tiempo constante (`apps/web/src/lib/timing-safe.ts`).
+- **Límites de uso** (`apps/web/src/lib/rate-limit.ts`): ventana deslizante en memoria sobre
+  `BoundedCache`. `/api/oauth/token`: 20 por minuto e IP, con todas las peticiones, y 60 por
+  minuto y cliente, contando solo las fallidas y mirado después de comprobar la credencial, así
+  que un código o un refresco válidos nunca reciben 429 por el cliente. `/api/oauth/revoke`: 20
+  por minuto e IP, antes de leer el cuerpo. `/oauth/authorize`: 30 por minuto e IP. La IP sale de
+  `CF-Connecting-IP` y, si falta, de `X-Real-IP`. Valen para el contenedor único de hoy: se
+  reinician con él y, con varias réplicas, habría que moverlos a la base de datos.
+- **Salida a Internet nueva: CIMD** (`apps/web/src/lib/oauth/cimd.ts`). Un `client_id` con forma de
+  URL `https` hace que el servidor descargue ese documento, con `node:https`: solo el puerto 443,
+  sin seguir redirecciones, 5 segundos y 64 KB como máximo, `application/json`. Un `lookup` propio
+  comprueba todas las direcciones de la resolución y rechaza la conexión si alguna no es unicast
+  global (rangos de uso especial de IANA en un `BlockList`); la conexión va a esas mismas
+  direcciones. Una IP literal pasa por la misma lista antes de conectar, porque Node no llama al
+  `lookup` para ella. `::ffff:0:0/96` va en un `BlockList` aparte, solo para IPv6: en el mismo
+  `BlockList`, Node compara con él todas las IPv4. El documento se guarda en `OAuthClient` y se
+  vuelve a descargar pasadas 24 horas.
+- **Logs.** Las rutas de OAuth no registran cabeceras, cuerpos, URL con query ni valores de token
+  o código, tampoco los inválidos. Un error inesperado se registra con su clase
+  (`[oauth/token] server_error`), no con su mensaje.
+- **Metadatos.** Se escriben a mano en `apps/web/src/lib/oauth/config.ts`. Del SDK de MCP, el
+  servidor de autorización no usa nada.
+
+## Servidor MCP
+
+Lo que pueden hacer los agentes está en `docs/producto.md`, "Acceso de agentes (MCP)". Aquí, cómo
+está hecho (`apps/web/src/lib/mcp/` y `apps/web/src/app/api/mcp/route.ts`).
+
+- **SDK.** `@modelcontextprotocol/server` 2.4.0, versión exacta en `dependencies` de
+  `apps/web/package.json`: entra en la imagen. Ya estaba en el lockfile como dependencia de
+  desarrollo de `shadcn`; trae `@modelcontextprotocol/core` y usa el `zod` de la web.
+- **Sin estado.** La pasarela de Paperclip habla la revisión `2025-11-25`, que el SDK sirve con
+  `createMcpHandler(..., { legacy: "stateless" })`: un `McpServer` nuevo por petición, y `GET` y
+  `DELETE` responden 405 en la ruta. La revisión `2026-07-28` va con `responseMode: "json"`, que el
+  SDK avisa por consola una vez al cargar el módulo.
+- **Orden de las comprobaciones** (`apps/web/src/lib/mcp/server.ts`), antes de que el SDK vea la
+  petición: 503 sin emisor; 403 con un `Origin` presente que no sea el de `AUTH_URL`; 400 con el
+  token en la query; el token bearer con `requireBearerAuth` del SDK y el verificador propio
+  (`mcpTokenVerifier` en `apps/web/src/lib/oauth/verify.ts`), que da 401 con `resource_metadata`
+  (y `error="invalid_token"` si había token); 429 con `Retry-After` pasadas 120 llamadas por minuto
+  y conexión; un cuerpo de más de 1 MB, 413; y un `tools/call` de una herramienta del catálogo
+  cuyo scope no tiene la conexión, 403 `insufficient_scope` con el scope que falta, sin ejecutar
+  nada (en un lote, basta con una). `create_trip` y `update_trip` con una lista de viajes, 403
+  `forbidden` sin desafío: no se arregla pidiendo más scopes.
+- **El actor.** El verificador deja en `AuthInfo.token` la huella, nunca el valor, y el actor de
+  agente en un `WeakMap` con `AuthInfo.extra` de clave, del que lo saca la fábrica del servidor:
+  nada que llegue de fuera puede pasar por un actor.
+- **Herramientas** (`apps/web/src/lib/mcp/tools/`, el catálogo en `index.ts`): cada una con nombre
+  en `snake_case`, título, descripción en inglés, esquemas de entrada y de salida, anotaciones y
+  su scope. El servidor de cada petición solo registra las que permiten los scopes de la
+  conexión, las de crear y editar viajes solo con todos los viajes, y las de vídeos solo para un
+  administrador con biblioteca. Los argumentos los valida la herramienta con
+  `apps/web/src/lib/agent-schemas.ts`, no el SDK, para que un campo malo sea `invalid_input` con
+  su nombre. La respuesta va en `structuredContent` y el mismo JSON en texto.
+- **Lecturas** (`apps/web/src/lib/services/trip-reads.ts` y `dive-reads.ts`): con el usuario del
+  actor en cada consulta, y la lista de viajes de la conexión en `list_trips`. Paginadas por `id`
+  (`cursor` y `nextCursor`, 50 por defecto y 100 como máximo); `get_trip`, 500 elementos por
+  sección como mucho, con `truncated`. Las fechas salen en el formato en que entran.
+- **Logs.** `onerror` del SDK registra solo `error.name` y `error.message`; un error inesperado de
+  una herramienta, su nombre y su clase (`[mcp] tool_error`). Nada de cabeceras, cuerpos ni
+  tokens.
 
 ## Integraciones externas
 
@@ -56,10 +190,13 @@ Variables de entorno solo por nombre. Todas las de la web se leen en `apps/web/s
 | OAuth Google | `apps/web/src/lib/auth.config.ts` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | El proveedor no se registra y su botón no aparece (`apps/web/src/app/auth/signin/page.tsx`) |
 | OAuth GitHub | `apps/web/src/lib/auth.config.ts` | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Igual que Google |
 | Enlace por email (Resend) | `apps/web/src/lib/auth.ts` | `RESEND_API_KEY`, `EMAIL_FROM` | Sin `RESEND_API_KEY` no hay login por email ni aviso al administrador de altas nuevas; `EMAIL_FROM` tiene un valor por defecto en el código |
-| Aviso de alta al administrador | `apps/web/src/lib/auth.ts`, `notifyAdmin` | `ADMIN_EMAIL`, `AUTH_URL` | Sin `ADMIN_EMAIL` no se envía el aviso ni hay administrador automático; `AUTH_URL` solo forma el enlace del email y tiene valor por defecto |
-| Login de desarrollo | `apps/web/src/lib/auth.ts` | `DEV_ADMIN_EMAIL`, `DEV_ADMIN_PASSWORD`, `ALLOW_DEV_LOGIN` | Sin las dos primeras el proveedor no existe; en producción, además, hace falta `ALLOW_DEV_LOGIN` |
+| Aviso de alta al administrador | `apps/web/src/lib/auth.ts`, `notifyAdmin` | `ADMIN_EMAIL`, `AUTH_URL` | Sin `ADMIN_EMAIL` no se envía el aviso ni hay administrador automático; `AUTH_URL` forma el enlace del email y tiene valor por defecto |
+| Servidor de autorización OAuth | `apps/web/src/lib/oauth/config.ts` | `AUTH_URL` | Sin una URL `https`, las rutas de OAuth responden 503 (ver "Servidor de autorización OAuth") |
+| Documentos CIMD de clientes | `apps/web/src/lib/oauth/cimd.ts` | Ninguna | La URL la pone el cliente; si no se puede descargar o no es válida, la petición de autorización se rechaza sin redirigir |
+| Login de desarrollo | `apps/web/src/lib/dev-login.ts`, `apps/web/src/lib/auth.ts` | `DEV_ADMIN_EMAIL`, `DEV_ADMIN_PASSWORD`, `DEV_TESTER_PASSWORD`, `ALLOW_DEV_LOGIN` | Sin las dos primeras no entra el administrador; sin `DEV_TESTER_PASSWORD` de 16 caracteres o más (más corta o vacía cuenta como no definida), no entra el usuario de pruebas `tester@dev.local`. Sin ninguno de los dos, el proveedor no existe. En producción, además, hace falta `ALLOW_DEV_LOGIN`. Revocación del usuario de pruebas: ver "Usuario de pruebas del login de desarrollo" |
 | Biblioteca de vídeos y Jellyfin | `apps/web/src/lib/media-config.ts`, `apps/web/src/lib/jellyfin.ts` | `MEDIA_LIBRARY_PATH`, `JELLYFIN_URL`, `JELLYFIN_LIBRARY_PATH` | Sin las dos primeras no hay biblioteca: la pestaña de vídeos no aparece; `JELLYFIN_LIBRARY_PATH` es opcional |
 | Mapas y teselas | Web: `apps/web/src/components/map/`, `apps/web/src/components/dives/DiveSitesMapView.tsx`; Android: `apps/android/app/trips/[id]/map.tsx`, `apps/android/src/components/DiveSitesMapModal.tsx` | Ninguna | Teselas de OpenFreeMap (orígenes en `connect-src` de `apps/web/src/proxy.ts`). En Android el mapa es una WebView que carga Leaflet, markercluster y MapLibre desde un CDN público |
+| Google Play Billing (Android, Sub) | `apps/android/src/contexts/ProContext.tsx` (con `expo-iap`), `apps/android/src/lib/pro-products.ts` | Ninguna | Sin respuesta de Play, la app sigue con el último estado guardado (`@tripplanner/pro-entitlement`, ver `docs/datos.md`) y `/pro` muestra "Reintentar". No hay servidor ni claves de Google en el código. En la variante `full` no se llama |
 | Geocodificación | `apps/web/src/lib/geocoding.ts`, `apps/android/src/lib/geocode.ts` | Ninguna | Nominatim de OpenStreetMap; si falla, devuelve `null` y el elemento queda sin coordenadas. La web limita el ritmo y cachea en memoria; Android resuelve antes los códigos IATA contra `apps/android/src/lib/data/iata-airports.json` |
 | Tipos de cambio | `apps/web/src/lib/exchangeRate.ts` | Ninguna | API pública de tipos de cambio (constante `EXCHANGE_RATE_API`); si falla, devuelve `null` y el gasto se guarda sin conversión |
 | Cifrado de tokens OAuth | `apps/web/src/lib/token-encryption.ts`, aplicado en `apps/web/src/lib/prisma.ts` | `TOKEN_ENCRYPTION_KEY` | Los tokens de `Account` se guardan en claro y se registra un error; al leer un token cifrado sin clave se devuelve `null` |
@@ -69,6 +206,49 @@ Android no tiene variables de entorno en tiempo de ejecución: `APP_VARIANT` y `
 resuelven al compilar (`apps/android/app.config.ts`). Los campos sensibles de la base local
 (documentos, referencias de reserva, notas) se cifran con claves guardadas en el Keystore vía
 `expo-secure-store` (`apps/android/src/crypto/fieldEncryption.ts`).
+
+### Usuario de pruebas del login de desarrollo
+
+`tester@dev.local` (id `dev-tester-001`, "Usuario de pruebas") entra por el formulario de Dev Login
+con `DEV_TESTER_PASSWORD`, solo donde el login de desarrollo está permitido. Es un usuario aprobado
+y no administrador: lo de cualquier usuario sobre sus propios datos, nada de `/admin` ni de la
+biblioteca de vídeos. Lo crean el seed (`apps/web/prisma/seed.ts`, en staging en cada arranque con
+`SEED_ON_BOOT=true`) y `events.signIn`, que en cada pasada le vuelven a poner `isAdmin: false`, el
+nombre y el correo fijos, pero nunca el estado. Empieza sin viajes ni inmersiones y el seed no borra
+lo que cree.
+
+- La sesión es un JWT en una cookie cifrada con `AUTH_SECRET`, sin fila en la base de datos. Caduca
+  a los 30 días sin uso y cada uso la renueva (valores por defecto de `@auth/core`).
+- Para cortarla: "Revocar" en `/admin` (pasa a `PENDING`) y después "Denegar" (pasa a `DENIED`). El
+  layout y las actions leen el estado en cada petición y un grant OAuth solo vale con `APPROVED`,
+  así que las dos cortan las sesiones abiertas y los grants; `DENIED` impide además un login nuevo. Ni el seed ni un login lo deshacen. Se
+  vuelve a dar acceso con "Restaurar" en "Usuarios denegados".
+- Cambiar `DEV_TESTER_PASSWORD` solo impide logins nuevos: no cierra las sesiones abiertas. Borrar
+  la fila tampoco sirve, porque el siguiente seed la vuelve a crear con el mismo id y la cookie
+  vuelve a valer.
+
+## Qué datos salen del móvil (Android)
+
+La app Android no tiene servidor propio ni SDK de analítica o de informes de fallos. Estos son
+todos sus destinos de red. Cada uno recibe además, como cualquier petición, la IP del móvil.
+Un destino nuevo se añade aquí en el mismo PR que lo introduce: de esta tabla salen el
+formulario de seguridad de datos de Google Play y la política de privacidad. Se contrasta con
+`grep -rnE "fetch\(|https?://" apps/android/app apps/android/src` (fuera de
+`apps/android/src/db/seed.ts`, que solo existe en desarrollo).
+
+| Destino | Qué recibe | Cuándo | Fichero |
+|---|---|---|---|
+| Nominatim de OpenStreetMap (`nominatim.openstreetmap.org`) | El texto del lugar que se geocodifica: nombre, dirección, región y país de un punto de inmersión; dirección o nombre y ciudad de un alojamiento; lugar o nombre y ciudad de una actividad; origen o destino de un vuelo que no es un código IATA conocido. Lleva el `User-Agent` fijo de la app | Al guardar uno de esos elementos si aún no tiene coordenadas | `apps/android/src/lib/geocode.ts`, llamado desde `apps/android/src/components/forms/` (`DiveSiteFormModal`, `AccommodationFormModal`, `ActivityFormModal`, `FlightFormModal`) |
+| unpkg.com | La petición de Leaflet, markercluster y MapLibre, en versiones fijas | Al abrir un mapa (la WebView los carga) | `apps/android/app/trips/[id]/map.tsx`, `apps/android/src/components/DiveSitesMapModal.tsx` |
+| OpenFreeMap (`tiles.openfreemap.org`) | El estilo `positron` y lo que pide para pintar la zona visible del mapa | Al abrir un mapa y al moverlo | Los mismos dos ficheros |
+| Google Maps (`www.google.com/maps`) | Las coordenadas de un punto de inmersión | Solo si el usuario pulsa el enlace en la ficha del punto; lo abre el navegador o la app de Maps | `apps/android/app/dives/site-detail.tsx` |
+| Web de Sub (`sub.acienfuegos.com`) | La página de la política de privacidad | Solo si el usuario pulsa "Política de privacidad" en ajustes; la abre el navegador | `apps/android/src/lib/links.ts`, `apps/android/app/settings.tsx` |
+| Google Play (Google Play Billing, a través de la app de Play Store del móvil) | La consulta de las compras de Pro de la cuenta de Google del móvil, la de los productos y sus precios, la compra, su confirmación y la apertura de la página de la suscripción. Solo en Sub | Al arrancar Sub, al volver a ella, al abrir `/pro`, al comprar o restaurar y al pulsar "Gestionar suscripción" | `apps/android/src/contexts/ProContext.tsx` |
+
+La copia de seguridad (`apps/android/src/backup/`) no es un destino de red: el fichero, cifrado con
+la contraseña del usuario, sale del móvil solo si el usuario lo guarda en una carpeta o lo pasa a
+otra app con la hoja de compartir de Android, y lo que haga esa app (Drive, el correo) ya no es de
+Sub.
 
 ## Paquete compartido
 
@@ -83,17 +263,83 @@ base de datos de Android depende de `country-names.ts` en su migración 7
 
 - Web: `apps/web/src/__tests__/`, con Vitest (`apps/web/package.json`, script `test`). Cómo se
   lanzan: `CLAUDE.md`, "Comandos de desarrollo".
+- Los de OAuth y MCP (`oauth-*.test.ts`, `mcp-*.test.ts`, `agents-actions.test.ts`) corren en el
+  entorno `node` de Vitest (`// @vitest-environment node`), con el `Request` y el `Response` de
+  Node: los de happy-dom filtran cabeceras. Usan `apps/web/src/__tests__/helpers/fake-oauth-db.ts`,
+  una base en memoria en la que dos peticiones a la vez se intercalan en cada `await`, como dos
+  peticiones reales; las carreras contra PostgreSQL se comprueban en staging. Las llamadas MCP las
+  hace `apps/web/src/__tests__/helpers/mcp-client.ts` contra la ruta, como la pasarela de
+  Paperclip; las herramientas, una a una, van sobre `fake-service-db.ts`.
 - Android y `packages/shared`: no tienen tests propios ni script `test` en su `package.json`. Los
   esquemas compartidos se prueban desde `apps/web/src/__tests__/`.
 
+### Pruebas e2e (web)
+
+- Dónde: `apps/web/e2e/`, con Playwright (`apps/web/playwright.config.ts`, script `test:e2e`).
+  Vitest las excluye (`apps/web/vitest.config.ts`). Corren contra `next start`, con un solo worker
+  porque comparten la base de datos.
+- Qué cubren: acceso (sin sesión, Dev Login y un usuario `PENDING`), viaje y actividad, sitio e
+  inmersión vinculada a un viaje, cambio de idioma, desborde horizontal a 390 px, aprobación desde
+  `/admin` y el usuario de pruebas (`06-usuario-pruebas`: contraseña errónea, entrada hasta
+  `/dashboard`, sin acceso a `/admin` y revocación y denegación desde `/admin` con su sesión
+  abierta; al final lo vuelve a aprobar) y la selección múltiple del equipaje con búsqueda y filtro
+  (`07-equipaje-seleccion`). `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
+  `PENDING` la firma `e2e/support/auth.ts` con el `AUTH_SECRET` del servidor de la prueba.
+- En local, la primera vez, `npx playwright install chromium` desde `apps/web/`. Antes de cada
+  pasada, una base desechable recién migrada y sembrada (`npx prisma migrate deploy` y
+  `npx prisma db seed`): el flujo de buceo cuenta con las inmersiones del seed y espera la nº 11.
+  Después, `npm run build --workspace=apps/web` y `npm run test:e2e --workspace=apps/web`, con
+  `DATABASE_URL` y las variables del paso "Pruebas e2e" de `.github/workflows/ci.yml`.
+- `DEV_ADMIN_PASSWORD: e2e-solo-ci`, `DEV_TESTER_PASSWORD: e2e-tester-solo-ci` y
+  `AUTH_SECRET: ci-placeholder` son públicos: están en el repo. `DEV_TESTER_PASSWORD` va también en
+  el paso del smoke test del seed, para que cree al usuario de pruebas. Solo valen para la CI y en local; el `.env` de staging, el único con `ALLOW_DEV_LOGIN`,
+  lleva otros.
+- Contra una imagen Docker: con `E2E_EXTERNAL_SERVER=true`, Playwright no arranca `next start` y las
+  pruebas van contra lo que ya responda en `http://localhost:3000`. Lo usa la acción
+  `.github/actions/probar-imagen/` (ver "Despliegue"), que siembra con `SEED_ON_BOOT` y deja el
+  artefacto `e2e-imagen`. Sus variables son las mismas de `ci.yml`: si cambian allí, cambian en
+  `action.yml` y en `arrancar.sh`.
+- Qué se corta: en el navegador, la fixture de `e2e/support/fixtures.ts` aborta todo lo que no
+  vaya a `http://localhost:3000` y la prueba falla si lo abortado no está en `ALLOWED_BLOCKED_HOSTS`
+  (`e2e/support/network.ts`, las dos de teselas). Desde el servidor, en la CI, el paso "Cortar
+  terceros en el servidor" resuelve a `127.0.0.1` y `::1` Nominatim, `open.er-api.com`, Resend y las
+  teselas; en local ese corte no existe y el servidor sí sale a esos orígenes. Contra una imagen, el
+  corte va dentro del contenedor (`--add-host` en `arrancar.sh`), porque el `/etc/hosts` del runner no
+  le llega, y `terceros-cortados.cjs` lo comprueba desde dentro.
+- Qué deja la CI: el artefacto `e2e` del run, 14 días, con el informe HTML (`playwright-report/`)
+  y las capturas (`test-results/`) siempre, y trazas y vídeo solo de las pruebas que fallan. Lleva
+  solo datos del seed y los ficticios de las pruebas (prefijo `E2E`, emails `@example.test`).
+
 ## Despliegue
 
-Ver `CLAUDE.md`, secciones "Entornos web" y "Estrategia de ramas".
+**Imagen de un hotfix.** `hotfix.yml` corre en los PR a `main` desde una rama `hotfix/*` del mismo
+repo, con tres trabajos:
+
+- *Construir* (`contents: read`): el gate de `npm audit`, el build y la imagen como artefacto, con su
+  sha256. No usa la caché de capas: la de un PR la escriben también sus commits anteriores, y una
+  capa sin revisar acabaría en la imagen que se promueve.
+- *Probar* (`contents: read`): comprueba el sha256, carga la imagen y le pasa
+  `.github/actions/probar-imagen/`: Trivy, el contenedor con su entrypoint real contra el Postgres del
+  trabajo, `scripts/hotfix-comprobar.sh` y las e2e. Tampoco usa cachés: su resultado decide si la
+  imagen se publica.
+- *Publicar*: comprueba el sha256, sube `ghcr.io/aacienfuegos/tripplanner:hotfix-<árbol>` y atesta su
+  digest. No lleva `checkout` ni ejecuta nada del repo o de la imagen. `<árbol>` es
+  `git rev-parse HEAD^{tree}` de lo construido, que en un PR es la mezcla de prueba.
+
+A mano (Actions, "Hotfix", "Run workflow"): sin `digest`, el circuito entero sobre la rama elegida;
+con uno, solo *Probar* sobre esa imagen ya publicada.
+
+**Imagen de producción.** En el push a `main`, `deploy-production.yml` busca `:hotfix-<árbol de main>`
+(trabajo `buscar`). La promueve a `latest`, por digest y sin reconstruir, solo si la firmó `hotfix.yml`,
+si el commit de su certificado tiene el mismo árbol que `main` y si vuelve a pasar Trivy. Si algo de
+eso falla, la construye como en cualquier release, el resumen del run dice el motivo y `probar` le pasa
+la misma acción por su digest.
 
 **Atestación de la imagen de producción.** En `deploy-production.yml`, el trabajo `atestar` firma con
-`actions/attest` el digest que ha dado el `docker push` de `latest` y sube la atestación a GitHub y a
-`ghcr.io`. Es el único trabajo con `id-token: write` y no lleva `checkout` ni ejecuta nada del repo o de la
-imagen. La imagen de staging no se atesta. Para comprobar un digest antes de desplegarlo:
+`actions/attest` el digest que ha quedado en `latest`, el promovido o el que ha dado el `docker push`, y
+sube la atestación a GitHub y a `ghcr.io`. Si la imagen se ha construido ahí, espera a que pase `probar`.
+Es el único trabajo con `id-token: write` y no lleva `checkout` ni ejecuta nada del repo o de la imagen.
+La imagen de staging no se atesta. Para comprobar un digest antes de desplegarlo:
 
 ```bash
 gh attestation verify oci://ghcr.io/aacienfuegos/tripplanner@sha256:<digest> \
@@ -101,3 +347,5 @@ gh attestation verify oci://ghcr.io/aacienfuegos/tripplanner@sha256:<digest> \
   --signer-workflow aacienfuegos/tripplanner/.github/workflows/deploy-production.yml \
   --source-ref refs/heads/main
 ```
+
+Entornos y ramas: `CLAUDE.md`, secciones "Entornos web", "Estrategia de ramas" y "Hotfix".

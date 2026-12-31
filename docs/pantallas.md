@@ -30,6 +30,7 @@ proxy la exige en todo lo demás (`apps/web/src/lib/auth.config.ts`, `authorized
 | `/auth/pending` | `auth/pending/page.tsx` | Aviso de cuenta pendiente de aprobación y botón de cerrar sesión; si el usuario ya está aprobado va a `/dashboard`, si está denegado a `/auth/error` |
 | `/auth/error` | `auth/error/page.tsx` | Mensaje según el parámetro `error` y enlace a `/auth/signin` |
 | `/onboarding` | `onboarding/page.tsx` | Pide nombre e imagen la primera vez; exige sesión y, si ya hay nombre, va a `/dashboard` |
+| `/oauth/authorize` | `oauth/authorize/page.tsx` | Consentimiento de un agente: dominio del cliente y de la vuelta (con aviso si es `localhost`), nombre de la conexión, viajes (todos o los elegidos), buceo y permisos; "Autorizar" vuelve al cliente con el código y "Cancelar" con `access_denied`. Si la petición falla después de comprobar el cliente y su dirección de vuelta, un cliente registrado a mano vuelve solo con el error; uno con documento CIMD ve el error y un enlace "Volver a <host>", porque cualquiera puede publicar uno con su propia dirección (RFC 9700, 4.11.2). Estados: petición inválida, cuenta no aprobada, demasiadas peticiones, límite de 10 conexiones (enlace a `/profile/agents`) y servidor sin configurar. Tarjeta `max-w-lg`; exige sesión (el proxy vuelve aquí tras iniciar sesión) |
 
 ### Protegidas (`(app)`)
 
@@ -43,13 +44,13 @@ El layout `apps/web/src/app/(app)/layout.tsx` redirige antes de pintar nada: sin
 | `/trips` | `trips/page.tsx` | Barra | Listar viajes; crear viaje |
 | `/trips/new` | `trips/new/page.tsx` | Botón de `/trips` y `/dashboard` | Crear viaje |
 | `/trips/[tripId]` | `trips/[tripId]/page.tsx` | Lista de viajes, panel de inicio, miga de pan | Ver cabecera, cuenta atrás, resumen y cronología; importar con IA; ir a editar |
-| `/trips/[tripId]/edit` | `trips/[tripId]/edit/page.tsx` | Botón Editar de la ficha | Editar el viaje |
+| `/trips/[tripId]/edit` | `trips/[tripId]/edit/page.tsx` | Botón Editar de la ficha | Editar o borrar el viaje (con confirmación; vuelve a `/trips`) |
 | `/trips/[tripId]/flights` | `trips/[tripId]/flights/page.tsx` | Navegación del viaje | CRUD de vuelos |
-| `/trips/[tripId]/accommodations` | `trips/[tripId]/accommodations/page.tsx` | Navegación del viaje | CRUD de alojamientos |
-| `/trips/[tripId]/activities` | `trips/[tripId]/activities/page.tsx` | Navegación del viaje | CRUD de actividades |
+| `/trips/[tripId]/accommodations` | `trips/[tripId]/accommodations/page.tsx` | Navegación del viaje | CRUD de alojamientos; encima, "Sugerencias de agentes" si hay pendientes |
+| `/trips/[tripId]/activities` | `trips/[tripId]/activities/page.tsx` | Navegación del viaje | CRUD de actividades; encima, "Sugerencias de agentes" si hay pendientes |
 | `/trips/[tripId]/expenses` | `trips/[tripId]/expenses/page.tsx` | Navegación del viaje | CRUD de gastos |
 | `/trips/[tripId]/destinations` | `trips/[tripId]/destinations/page.tsx` | "Más", destinos de la cabecera de la ficha | CRUD de destinos |
-| `/trips/[tripId]/packing` | `trips/[tripId]/packing/page.tsx` | "Más" | Lista de maleta |
+| `/trips/[tripId]/packing` | `trips/[tripId]/packing/page.tsx` | "Más" | Equipaje en dos vistas, "Por categoría" y "Por maleta" (recordada en la cookie `packingView`), con búsqueda y "Solo lo que falta por meter"; crear objetos en línea y editarlos en un diálogo; crear, editar, borrar (sacando o borrando sus objetos), desmarcar y compartir maletas; modo de selección con barra fija abajo (mover a una maleta, marcar, desmarcar, borrar), que cuenta y aplica las acciones solo a lo seleccionado que está a la vista con la búsqueda y el filtro; diálogos de maleta de destino y de copiar de otro viaje (`apps/web/src/components/packing/`) |
 | `/trips/[tripId]/documents` | `trips/[tripId]/documents/page.tsx` | "Más" | CRUD de documentos |
 | `/trips/[tripId]/tasks` | `trips/[tripId]/tasks/page.tsx` | "Más" | Tareas y reservas pendientes |
 | `/trips/[tripId]/dives` | `trips/[tripId]/dives/page.tsx` | "Más" | Vincular y desvincular inmersiones del viaje |
@@ -59,11 +60,28 @@ El layout `apps/web/src/app/(app)/layout.tsx` redirige antes de pintar nada: sin
 | `/dives/sites/[id]` | `dives/sites/[id]/page.tsx` | Pestaña Puntos de inmersión y su mapa | Ficha del sitio; editar o borrar |
 | `/dives/sites/areas/[id]` | `dives/sites/areas/[id]/page.tsx` | Pestaña Puntos de inmersión (`apps/web/src/components/dives/dive-site-list.tsx`) | Ficha del área; editar o borrar |
 | `/dives/equipment/[id]` | `dives/equipment/[id]/page.tsx` | Pestaña Equipo | Ficha del equipo y su mantenimiento |
-| `/profile` | `profile/page.tsx` | Menú de usuario | Editar nombre, imagen y unidades |
+| `/profile` | `profile/page.tsx` | Menú de usuario | Editar nombre, imagen y unidades; tarjeta "Conexiones de agentes" con las activas y enlace a `/profile/agents` |
+| `/profile/agents` | `profile/agents/page.tsx` | Tarjeta del perfil, error de límite del consentimiento | Dirección del servidor MCP; pestaña "Conexiones" (revocar, con confirmación), "Clientes" (registrar en un diálogo, copiar `client_id`, borrar con confirmación que dice cuántas conexiones se revocan) y "Registro" (lo creado, editado, borrado y sugerido por los agentes en los últimos 90 días, lo más reciente primero, 50 por página, filtrable por conexión; en las ediciones, cada campo con su valor de antes y de después; en los borrados, el nombre del elemento y "Restaurar", con un toast al terminar, o "Restaurado el <fecha>"). La pestaña se elige con `?tab=`, y el filtro y la página con `?grant=` y `?page=` (`apps/web/src/components/agents/`) |
 | `/admin` | `admin/page.tsx` | Menú de usuario, solo administrador | Aprobar, denegar o revocar usuarios; abrir o cerrar el registro. Si no eres administrador, redirige a `/dashboard` |
 
 Las secciones de un viaje ajeno o inexistente devuelven 404 (`notFound()` en cada `page.tsx` de
 `trips/[tripId]/`).
+
+Lo que creó o editó un agente lleva junto a su nombre, en las listas y en las fichas, la marca
+"Añadido por" o "Editado por" con el nombre de la conexión, o solo "Por" si su entrada del
+registro tiene más de 90 días (`apps/web/src/components/agents/agent-badge.tsx`): en la lista de
+viajes y su ficha, en las ocho secciones del viaje y sus inmersiones, y en el registro, los sitios,
+las zonas, el equipo, su mantenimiento y las certificaciones de `/dives`. Editarlo desde la web la
+quita.
+
+En alojamientos y actividades del viaje, el bloque "Sugerencias de agentes"
+(`apps/web/src/components/agents/agent-suggestions.tsx`) sale encima de la lista solo si hay
+sugerencias pendientes de ese tipo. Cada tarjeta trae los datos de la sugerencia, quién la hizo y
+"Aceptar" y "Descartar", con un toast de `sonner` al terminar. Aceptarla la convierte en un
+alojamiento o una actividad de la lista, con la marca "Añadido por"; descartarla la quita del
+bloque. Enseña las 20 más antiguas y, si hay más, una línea que lo dice: salen al resolver
+estas. Las sugerencias no salen en el mapa, la cronología, los gastos, el panel ni los contadores
+de la navegación del viaje.
 
 ### Rutas de API
 
@@ -72,6 +90,13 @@ Las secciones de un viaje ajeno o inexistente devuelven 404 (`notFound()` en cad
 | `/api/auth/[...nextauth]` | `api/auth/[...nextauth]/route.ts` | Endpoints de NextAuth |
 | `/api/dives/import` | `api/dives/import/route.ts` | `POST` del fichero de Diving Log; devuelve el contenido parseado para revisarlo |
 | `/api/health` | `api/health/route.ts` | Estado de la conexión a la base de datos |
+| `/api/oauth/token` | `api/oauth/token/route.ts` | `POST` de formulario: canje del código (con PKCE) y refresco; responde los tokens o un error RFC 6749 |
+| `/api/oauth/revoke` | `api/oauth/revoke/route.ts` | `POST` de formulario (RFC 7009): revoca un token; siempre 200, salvo 429 pasadas 20 por minuto e IP |
+| `/.well-known/oauth-authorization-server` | `.well-known/oauth-authorization-server/route.ts` | Metadatos del servidor de autorización (RFC 8414) |
+| `/.well-known/oauth-protected-resource` y `…/api/mcp` | `.well-known/oauth-protected-resource/route.ts` y `.well-known/oauth-protected-resource/api/mcp/route.ts` | Metadatos del recurso protegido (RFC 9728) |
+| `/api/mcp` | `api/mcp/route.ts` | Servidor MCP de los agentes: `POST` con token bearer; `GET` y `DELETE`, 405 (`docs/tecnico.md`, "Servidor MCP") |
+
+Las rutas de OAuth y `/api/mcp` responden 503 si `AUTH_URL` no es una URL `https` (`docs/tecnico.md`).
 
 ### Formularios, borrado y estados
 
@@ -79,8 +104,8 @@ Las secciones de un viaje ajeno o inexistente devuelven 404 (`notFound()` en cad
   usado en los `*-list.tsx` de `apps/web/src/components/`); crear y editar viaje, perfil y
   onboarding son páginas.
 - Borrado: confirmación con `useConfirmDialog` (`apps/web/src/components/ui/confirm-dialog.tsx`).
-  El viaje no se puede borrar desde ninguna pantalla: la acción `deleteTrip` de
-  `apps/web/src/actions/trips.ts` no se invoca en la interfaz.
+  El viaje se borra desde su página de edición, con el botón "Eliminar viaje" de
+  `apps/web/src/components/trips/trip-form.tsx`, que llama a `deleteTrip` y vuelve a `/trips`.
 - Avisos: toasts de `sonner` (`apps/web/src/components/ui/sonner.tsx`).
 - Vacío: cada lista pinta su propio mensaje cuando no hay elementos; no hay un componente común.
 - Carga: `apps/web/src/components/ui/skeleton.tsx` solo se usa mientras cargan los mapas
@@ -96,14 +121,23 @@ Las secciones de un viaje ajeno o inexistente devuelven 404 (`notFound()` en cad
   (`apps/android/app/index.tsx`).
 - El título de la cabecera de viajes y de buceo es un selector de módulo que cambia entre los dos
   con `router.replace` (`apps/android/src/components/ModuleSwitcherHeader.tsx`).
-- Ajustes (`settings.tsx`) solo tiene acceso desde el icono de la cabecera de la lista de viajes
-  (`apps/android/app/trips/_layout.tsx`); desde el módulo de buceo hay que cambiar antes a viajes.
+- Ajustes (`settings.tsx`) se abre desde el icono de engranaje de la cabecera de la lista de
+  viajes y de las pestañas de buceo (`apps/android/src/components/SettingsHeaderButton.tsx`). En
+  "Registro" y "Puntos" va junto al icono del mapa.
+- `/pro` (`apps/android/app/pro.tsx`) es un modal del navegador raíz (`apps/android/app/_layout.tsx`):
+  lista lo que da Pro (de `PRO_FEATURES`, `apps/android/src/lib/pro-limits.ts`) y debajo la compra:
+  mensual, anual y pago único, cada uno con el precio que devuelve Google Play, y "Restaurar
+  compras". Estados: cargando (indicador); sin respuesta de Play ("No se pueden cargar los
+  precios…" con "Reintentar"); compra pendiente (el aviso, sin productos); con Pro ("Pro activo"
+  y, con suscripción, "Gestionar suscripción"); compra cancelada (nada); otro error de Play (alerta
+  "No se ha podido completar la compra"). Se abre desde "Actualizar a Pro" de ajustes y desde "Ver
+  Pro" de cada bloqueo. En la variante `full` redirige a `/`.
 
 ### Viajes
 
 | Ruta | Fichero | Qué hace |
 |---|---|---|
-| `/trips` | `trips/index.tsx` | Lista de viajes; crear (bloqueado por el límite gratuito); borrar con alerta de confirmación |
+| `/trips` | `trips/index.tsx` | Lista de viajes; crear (bloqueado por el límite gratuito, con "Ver Pro" en la alerta); borrar con alerta de confirmación |
 | `/trips/new` | `trips/new.tsx` | Crear viaje, presentado como modal |
 | `/trips/[id]` | `trips/[id]/index.tsx` | Pestaña "Inicio" (resumen del viaje); botones a mapa y edición |
 | `/trips/[id]/flights`, `accommodations`, `activities` | `trips/[id]/*.tsx` | Pestañas inferiores del viaje |
@@ -114,16 +148,32 @@ Las secciones de un viaje ajeno o inexistente devuelven 404 (`notFound()` en cad
 Las pestañas se definen en `apps/android/app/trips/[id]/_layout.tsx`: "Inicio", "Vuelos",
 "Alojam.", "Actividades" y "Más". `more.tsx` no se pinta nunca: el botón abre una hoja modal con
 las secciones restantes. Si el viaje está bloqueado por el límite gratuito, se muestra una franja
-de aviso y las acciones de edición abren una alerta
+de aviso y las acciones de edición abren una alerta con "Entendido" y "Ver Pro"
 (`apps/android/src/contexts/TripLockContext.tsx`).
 
 En cada sección: botón flotante de alta (`apps/android/src/components/SectionFAB.tsx`), iconos de
 mapa, importación y edición en la cabecera (`apps/android/src/components/SectionHeaderRight.tsx`)
 y formularios como modales `Modal` con `presentationStyle="pageSheet"`
-(`apps/android/src/components/forms/*FormModal.tsx`, los 13). La importación
+(`apps/android/src/components/forms/*FormModal.tsx`, los 14). La importación
 con IA es un asistente de tres pasos, Prompt, Pegar y Revisar
 (`apps/android/src/components/import/ImportWizard.tsx`), disponible en vuelos, alojamientos,
 actividades, gastos, maleta, documentos y tareas.
+
+Maleta (`trips/[id]/packing.tsx`, con sus trozos en `apps/android/src/components/packing/`): en
+la cabecera de la lista, el progreso total, la búsqueda (sin distinguir mayúsculas ni tildes), el
+selector "Por categoría / Por maleta" (recordado en AsyncStorage, `@tripplanner/packing-view`), el
+interruptor "Solo lo que falta por meter" (se quita al volver a la sección) y una fila de acciones:
+"Nueva maleta", "Lista predeterminada" (solo con la lista vacía), "Copiar de otro viaje" (si hay
+viajes con algo que copiar), "Seleccionar" y "Desmarcar todo". En "Por categoría", cada objeto
+muestra su maleta; en "Por maleta", una sección por maleta con tipo, peso, progreso e iconos de
+editar, desmarcar todo, compartir (`Share.share`) y borrar, y al final "Sin maleta". Las opciones
+de la maleta son iconos y no un `Alert` porque Android pinta como mucho tres botones en un
+`Alert`. Borrar una maleta con objetos pregunta con "Cancelar", "Sacarlos de la maleta" y
+"Borrarlos también". Con "Seleccionar", tocar un objeto lo selecciona y el botón flotante deja
+sitio a una barra con "Seleccionar todo", "Mover a una maleta", "Marcar como metidos",
+"Desmarcar", "Borrar" y "Salir". Elegir la maleta de destino y copiar de otro viaje son modales en
+hoja. El formulario de objeto lleva una fila de maleta y el de maleta, nombre, tipo y peso en la
+unidad de Ajustes.
 
 ### Buceo
 
@@ -134,10 +184,47 @@ Pestañas inferiores en `apps/android/app/dives/_layout.tsx`: "Registro" (`dives
 `site-detail.tsx` y `equipment-detail.tsx` son rutas ocultas de ese mismo navegador y reciben el
 `id` por parámetro de consulta (`?id=`).
 
+Sin Pro (`apps/android/src/lib/pro-limits.ts`):
+
+- Equipo: la lista y la ficha se ven, con la franja ámbar "Solo lectura: el equipo es Pro" en la
+  pestaña y el botón flotante con candado. El botón flotante, "Editar" y "Eliminar" de la
+  pulsación larga, el lápiz de la ficha, "Añadir revisión" y el borrado de una revisión abren la
+  alerta "Equipo: función Pro" con "Cancelar" y "Ver Pro" (`useProGate` en
+  `apps/android/src/contexts/ProContext.tsx`). Elegir equipo en el formulario de una inmersión no
+  cambia.
+- Estadísticas: en lugar de los datos, un candado, "Las estadísticas son Pro", el motivo y el botón
+  "Ver Pro". No se calculan.
+
 ### Ajustes
 
-`settings.tsx`: plan gratuito o Pro con botón "Actualizar a Pro" (aviso de próximamente),
-apariencia, idioma, interruptor para simular Pro solo en desarrollo e información de versión.
+`settings.tsx`: tarjeta "Plan". Sin Pro, "Actualizar a Pro", que abre `/pro`, y debajo "Restaurar
+compras", que consulta Google Play y dice el resultado en una alerta ("Compras restauradas: Pro
+activo", "No hay compras de Pro en esta cuenta de Google", el aviso de pago pendiente o el de que
+no se ha podido conectar con Play); con una compra pendiente, el aviso de pago pendiente. Con Pro,
+"<nombre de la app> Pro · Activo" y, si es una suscripción, "Gestionar suscripción", que abre su
+página en Google Play. En la variante `full`, solo "TripPlanner Pro · Activo". Después, apariencia, idioma, sistema de unidades (métrico o imperial, para el peso de las
+maletas), la tarjeta "Copia de seguridad", interruptor para simular Pro solo en desarrollo e información: versión (de
+`app.config.ts`) y "Política de privacidad", que abre en el navegador la página en español o en
+inglés según el idioma de la app (`apps/android/src/lib/links.ts`).
+
+Tarjeta "Copia de seguridad", en las dos variantes (`apps/android/src/backup/`,
+`apps/android/src/components/forms/BackupPasswordModal.tsx`):
+
+- "Exportar copia": modal en hoja con la contraseña dos veces (mínimo 8 caracteres, iguales), el
+  aviso "Sin esta contraseña la copia no se puede abrir. No hay forma de recuperarla." y "Crear
+  copia". Mientras cifra, solo un indicador con "Creando la copia…", sin botones. Al terminar, una
+  alerta "Copia creada" con "Guardar en una carpeta" (selector de carpetas del sistema) y
+  "Compartir (Drive, correo…)" (hoja de compartir de Android). El fichero se llama
+  `sub-copia-AAAA-MM-DD.tpcopia`, o `tripplanner-copia-…` en la variante `full`. Si algo falla, "No
+  se ha podido crear la copia".
+- "Importar copia": selector de ficheros del sistema y después el modal con la contraseña, el
+  aviso "Se sustituirán todos los datos de este móvil por los de la copia." e "Importar" en rojo.
+  Mientras importa, "Importando…". Al terminar, vuelve al inicio con tema, idioma y unidades de la
+  copia y dice "Copia importada".
+- Errores de importación, sin tocar los datos del móvil: "La contraseña no es correcta" (el modal
+  sigue abierto para repetirla), "El fichero está dañado", "Este fichero no es una copia de Sub ni
+  de TripPlanner" y "La copia es de una versión más nueva de la app. Actualiza la app e inténtalo
+  de nuevo.".
 
 ### Estados
 
@@ -150,8 +237,9 @@ apariencia, idioma, interruptor para simular Pro solo en desarrollo e informaci�
 
 - La web tiene destinos, vídeos de inmersión, importación de Diving Log, perfil, administración y
   pantallas de autenticación; Android no.
-- Android tiene ajustes con plan gratuito o Pro y bloqueo de viajes; la web no tiene límites.
-- Android permite borrar un viaje desde la lista; la web no tiene esa acción en la interfaz.
+- Android tiene ajustes con plan gratuito o Pro y bloqueo de viajes, equipo y estadísticas; la web
+  no tiene límites.
+- Borrar un viaje: en Android, desde la lista; en la web, desde la página de edición.
 - Navegación del viaje: en la web, cuatro secciones más un desplegable "Más" en la cabecera; en
   Android, pestañas inferiores con un resumen ("Inicio") y una hoja "Más". El mapa está en "Más" en la web y en
   iconos de cabecera en Android.

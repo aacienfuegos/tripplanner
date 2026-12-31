@@ -7,9 +7,11 @@ import {
   activitySchema,
   documentSchema,
   packingItemSchema,
+  suitcaseSchema,
   taskSchema,
   profileSchema,
   unitSystemSchema,
+  diveAreaSchema,
   diveSiteSchema,
   diveLogSchema,
   diveCertificationSchema,
@@ -257,12 +259,58 @@ describe("packingItemSchema", () => {
   it("accepts a valid packing item", () => {
     const result = packingItemSchema.safeParse(valid);
     expect(result.success).toBe(true);
-    if (result.success) expect(result.data.quantity).toBe("1");
+    if (result.success) expect(result.data).toEqual({ ...valid, quantity: 1, suitcaseId: null });
   });
 
   it("rejects missing category", () => {
     const result = packingItemSchema.safeParse({ ...valid, category: "" });
     expect(result.success).toBe(false);
+  });
+
+  it("reads the quantity from the form string (CA24)", () => {
+    const result = packingItemSchema.safeParse({ ...valid, quantity: "3" });
+    expect(result.success && result.data.quantity).toBe(3);
+  });
+
+  it.each(["0", "-1", "1.5", "", "abc", "10000"])("rejects quantity %j (CA24)", (quantity) => {
+    expect(packingItemSchema.safeParse({ ...valid, quantity }).success).toBe(false);
+  });
+
+  it("rejects a name with only spaces (CA24)", () => {
+    expect(packingItemSchema.safeParse({ ...valid, name: "   " }).success).toBe(false);
+  });
+
+  it("keeps the suitcase id and reads an empty one as no bag (CA5)", () => {
+    const withBag = packingItemSchema.safeParse({ ...valid, suitcaseId: "s-1" });
+    const withoutBag = packingItemSchema.safeParse({ ...valid, suitcaseId: "" });
+    expect(withBag.success && withBag.data.suitcaseId).toBe("s-1");
+    expect(withoutBag.success && withoutBag.data.suitcaseId).toBe(null);
+  });
+});
+
+// ─── Suitcase schema ──────────────────────────────────────────────────────────
+
+describe("suitcaseSchema (CA2)", () => {
+  it("accepts a bag without weight, of type Other by default", () => {
+    const result = suitcaseSchema.safeParse({ name: "Mochila" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data).toEqual({ name: "Mochila", type: "OTHER", weightGrams: null });
+  });
+
+  it("accepts a weight in grams from 0 to 1000 kg", () => {
+    expect(suitcaseSchema.safeParse({ name: "A", type: "CABIN", weightGrams: 0 }).success).toBe(true);
+    expect(suitcaseSchema.safeParse({ name: "A", type: "CABIN", weightGrams: 1_000_000 }).success).toBe(true);
+  });
+
+  it.each([
+    ["no name", { name: " ", weightGrams: null }],
+    ["a negative weight", { name: "A", weightGrams: -1 }],
+    ["a weight over 1000 kg", { name: "A", weightGrams: 1_000_001 }],
+    ["a fractional weight", { name: "A", weightGrams: 1.5 }],
+    ["a weight that is not a number", { name: "A", weightGrams: "10" }],
+    ["an unknown type", { name: "A", type: "TRUNK" }],
+  ])("rejects %s", (_case, input) => {
+    expect(suitcaseSchema.safeParse(input).success).toBe(false);
   });
 });
 
@@ -397,6 +445,43 @@ describe("diveSiteSchema", () => {
     const result = diveSiteSchema.safeParse({ name: "Cueva del Diablo", country: "España" });
     expect(result.success).toBe(false);
   });
+
+  // CountrySelect sends its hidden field even with no country chosen.
+  it("takes an empty country as no country", () => {
+    const result = diveSiteSchema.safeParse({ name: "Cueva del Diablo", country: "" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.country).toBeUndefined();
+  });
+
+  it("keeps a valid country code", () => {
+    const result = diveSiteSchema.safeParse({ name: "Cueva del Diablo", country: "ES" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.country).toBe("ES");
+  });
+});
+
+// ─── DiveArea schema ──────────────────────────────────────────────────────────
+
+describe("diveAreaSchema", () => {
+  it("accepts a minimal valid dive area", () => {
+    expect(diveAreaSchema.safeParse({ name: "Cabo de Palos" }).success).toBe(true);
+  });
+
+  it("takes an empty country as no country", () => {
+    const result = diveAreaSchema.safeParse({ name: "Cabo de Palos", country: "" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.country).toBeUndefined();
+  });
+
+  it("keeps a valid country code", () => {
+    const result = diveAreaSchema.safeParse({ name: "Cabo de Palos", country: "ES" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.country).toBe("ES");
+  });
+
+  it("rejects a country that isn't a valid ISO 3166-1 alpha-2 code", () => {
+    expect(diveAreaSchema.safeParse({ name: "Cabo de Palos", country: "España" }).success).toBe(false);
+  });
 });
 
 // ─── Destination schema ───────────────────────────────────────────────────────
@@ -427,6 +512,10 @@ describe("destinationSchema", () => {
   it("rejects a country that isn't a valid ISO 3166-1 alpha-2 code", () => {
     const result = destinationSchema.safeParse({ ...valid, country: "Japan" });
     expect(result.success).toBe(false);
+  });
+
+  it("rejects an empty country, which dive sites and areas take as none", () => {
+    expect(destinationSchema.safeParse({ ...valid, country: "" }).success).toBe(false);
   });
 
   it("rejects missing dates", () => {
@@ -520,6 +609,29 @@ describe("diveLogSchema", () => {
   it("rejects a non-integer rating", () => {
     const result = diveLogSchema.safeParse({ ...valid, rating: "3.5" });
     expect(result.success).toBe(false);
+  });
+
+  it("treats an empty current and entry type as absent (a <Select> left unset)", () => {
+    const result = diveLogSchema.safeParse({ ...valid, current: "", entryType: "" });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.current).toBeUndefined();
+      expect(result.data.entryType).toBeUndefined();
+    }
+  });
+
+  it("keeps a valid current and entry type", () => {
+    const result = diveLogSchema.safeParse({ ...valid, current: "STRONG", entryType: "SHORE" });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.current).toBe("STRONG");
+      expect(result.data.entryType).toBe("SHORE");
+    }
+  });
+
+  it("rejects a current or entry type outside the enum", () => {
+    expect(diveLogSchema.safeParse({ ...valid, current: "FUERTE" }).success).toBe(false);
+    expect(diveLogSchema.safeParse({ ...valid, entryType: "PLAYA" }).success).toBe(false);
   });
 });
 

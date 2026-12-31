@@ -15,9 +15,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
 import { ProProvider } from "@/contexts/ProContext";
 import { I18nProvider } from "@/contexts/I18nContext";
+import { UnitsProvider } from "@/contexts/UnitsContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { initDatabase } from "@/db/database";
-import { seedDevData } from "@/db/seed";
+import { clearShareTemp } from "@/backup/export";
 
 function AppRoot() {
   const { colorScheme } = useColorScheme();
@@ -25,11 +26,15 @@ function AppRoot() {
 
   useEffect(() => {
     initDatabase();
+    clearShareTemp();
     // Dataset rico reseedado en cada arranque en dev — mismo enfoque que la
     // web en staging (seed en cada boot), para tener siempre datos
     // realistas con los que probar sin depender de rellenar formularios.
-    // No corre en builds de producción (__DEV__ es false ahí).
+    // No corre en builds de producción (__DEV__ es false ahí), y el require
+    // va dentro del if para que Metro no meta el dataset en el bundle de
+    // release.
     if (__DEV__) {
+      const { seedDevData } = require("@/db/seed") as typeof import("@/db/seed");
       seedDevData().finally(() => setReady(true));
     } else {
       setReady(true);
@@ -40,7 +45,9 @@ function AppRoot() {
 
   return (
     <>
-      <Stack screenOptions={{ headerShown: false }} />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="pro" options={{ presentation: "modal" }} />
+      </Stack>
       <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
     </>
   );
@@ -50,11 +57,13 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <I18nProvider>
-        <ThemeProvider>
-          <ProProvider>
-            <AppRoot />
-          </ProProvider>
-        </ThemeProvider>
+        <UnitsProvider>
+          <ThemeProvider>
+            <ProProvider>
+              <AppRoot />
+            </ProProvider>
+          </ThemeProvider>
+        </UnitsProvider>
       </I18nProvider>
     </SafeAreaProvider>
   );

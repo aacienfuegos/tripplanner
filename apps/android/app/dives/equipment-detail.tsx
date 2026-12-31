@@ -12,6 +12,7 @@ import { isServiceDue } from "@/lib/equipment-service";
 import DiveEquipmentFormModal from "@/components/forms/DiveEquipmentFormModal";
 import EquipmentServiceFormModal from "@/components/forms/EquipmentServiceFormModal";
 import { useT } from "@/contexts/I18nContext";
+import { useProGate } from "@/contexts/ProContext";
 
 const COLOR = "#0e7490";
 
@@ -27,6 +28,7 @@ export default function EquipmentDetailScreen() {
   const equipmentId = Number(id);
   const router = useRouter();
   const { t, lang } = useT();
+  const { requirePro } = useProGate();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
 
@@ -69,7 +71,7 @@ export default function EquipmentDetailScreen() {
           </TouchableOpacity>
         ),
         headerRight: () => (
-          <TouchableOpacity onPress={() => setEditOpen(true)}>
+          <TouchableOpacity onPress={() => requirePro("equipment", () => setEditOpen(true))}>
             <Ionicons name="pencil" size={20} color={isDark ? "#f1f5f9" : "#374151"} />
           </TouchableOpacity>
         ),
@@ -111,7 +113,7 @@ export default function EquipmentDetailScreen() {
 
         <View className="flex-row items-center justify-between mb-2">
           <Text className="text-sm font-semibold text-slate-700 dark:text-slate-200">{t.equipmentServiceHistory}</Text>
-          <TouchableOpacity onPress={() => setServiceFormOpen(true)} className="flex-row items-center gap-1">
+          <TouchableOpacity onPress={() => requirePro("equipment", () => setServiceFormOpen(true))} className="flex-row items-center gap-1">
             <Ionicons name="add-circle-outline" size={16} color={COLOR} />
             <Text className="text-sm font-medium" style={{ color: COLOR }}>{t.equipmentAddService}</Text>
           </TouchableOpacity>
@@ -124,7 +126,7 @@ export default function EquipmentDetailScreen() {
             <TouchableOpacity
               key={s.id}
               onLongPress={() => Alert.alert(s.description, undefined, [
-                { text: t.delete, style: "destructive", onPress: () => { deleteEquipmentService(s.id); refresh(); } },
+                { text: t.delete, style: "destructive", onPress: () => requirePro("equipment", () => { deleteEquipmentService(s.id); refresh(); }) },
                 { text: t.cancel, style: "cancel" },
               ])}
               className="bg-white dark:bg-zinc-900 rounded-xl px-4 py-3 mb-2 shadow-sm"
@@ -145,11 +147,11 @@ export default function EquipmentDetailScreen() {
         initialData={equipment}
         onClose={() => setEditOpen(false)}
         onSaved={() => { setEditOpen(false); refresh(); }}
-        onDelete={() => {
+        onDelete={() => requirePro("equipment", () => {
           deleteDiveEquipment(equipment.id);
           setEditOpen(false);
           router.back();
-        }}
+        })}
       />
       <EquipmentServiceFormModal
         visible={serviceFormOpen}

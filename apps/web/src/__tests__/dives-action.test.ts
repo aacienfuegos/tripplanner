@@ -197,13 +197,53 @@ describe("dives.ts — userId scoping on update/delete", () => {
   });
 });
 
+// The dive form's <Select>s send current="" and entryType="" when left unset.
+describe("createDiveLog / updateDiveLog — current and entry type left empty", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    userFindUnique.mockResolvedValue({ status: "APPROVED" });
+    diveLogFindMany.mockResolvedValue([]);
+    diveEquipmentFindMany.mockResolvedValue([]);
+  });
+
+  function formDataWithEmptySelects() {
+    const formData = validDiveFormData();
+    formData.set("current", "");
+    formData.set("entryType", "");
+    return formData;
+  }
+
+  it("createDiveLog saves current and entryType as null", async () => {
+    const { createDiveLog } = await import("@/actions/dives");
+
+    await createDiveLog(formDataWithEmptySelects());
+
+    expect(diveLogCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ current: null, entryType: null }) }),
+    );
+  });
+
+  it("updateDiveLog saves current and entryType as null", async () => {
+    const { updateDiveLog } = await import("@/actions/dives");
+
+    await updateDiveLog("dive-123", formDataWithEmptySelects());
+
+    expect(diveLogUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "dive-123", userId: "user-attacker" },
+        data: expect.objectContaining({ current: null, entryType: null }),
+      }),
+    );
+  });
+});
+
 describe("linkDiveToTrip — dive and trip ownership", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     userFindUnique.mockResolvedValue({ status: "APPROVED" });
   });
 
-  it("links a dive the user owns to a trip the user owns", async () => {
+  it("links a dive the user owns to a trip the user owns, clearing an agent's mark", async () => {
     tripFindUnique.mockResolvedValue({ userId: "user-attacker" });
 
     const { linkDiveToTrip } = await import("@/actions/dives");
@@ -211,7 +251,7 @@ describe("linkDiveToTrip — dive and trip ownership", () => {
 
     expect(diveLogUpdate).toHaveBeenCalledWith({
       where: { id: "dive-1", userId: "user-attacker" },
-      data: { tripId: "trip-1" },
+      data: { tripId: "trip-1", agentGrantId: null },
     });
   });
 
@@ -249,13 +289,13 @@ describe("unlinkDiveFromTrip — clears tripId without deleting the record", () 
     diveLogFindUnique.mockResolvedValue({ tripId: "trip-1" });
   });
 
-  it("sets tripId to null, scoped by id and userId, without deleting", async () => {
+  it("sets tripId to null, scoped by id and userId, without deleting, and clears an agent's mark", async () => {
     const { unlinkDiveFromTrip } = await import("@/actions/dives");
     await unlinkDiveFromTrip("dive-1");
 
     expect(diveLogUpdate).toHaveBeenCalledWith({
       where: { id: "dive-1", userId: "user-attacker" },
-      data: { tripId: null },
+      data: { tripId: null, agentGrantId: null },
     });
     expect(diveLogDelete).not.toHaveBeenCalled();
   });

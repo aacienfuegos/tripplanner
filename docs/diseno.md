@@ -88,7 +88,7 @@ shadcn de `CLAUDE.md`):
 | `badge.tsx` | Etiqueta; `badgeVariants` con `default`, `secondary`, `destructive`, `success`, `warning`, `outline`, `ghost`, `link` |
 | `button.tsx` | Botón; `buttonVariants` con variantes `default`, `outline`, `secondary`, `ghost`, `destructive`, `link` y tamaños `default`, `xs`, `sm`, `lg`, `icon`, `icon-xs`, `icon-sm`, `icon-lg`. Para enlaces con aspecto de botón, `buttonVariants()` sobre `<Link>` |
 | `card.tsx` | Tarjeta con cabecera, título, descripción, acción, contenido y pie |
-| `confirm-dialog.tsx` | Hook `useConfirmDialog` que devuelve una promesa con la respuesta; todas sus llamadas son confirmaciones de borrado (`confirmLabel: t.delete`) |
+| `confirm-dialog.tsx` | Hook `useConfirmDialog` que devuelve una promesa con la respuesta; casi todas sus llamadas son confirmaciones de borrado (`confirmLabel: t.delete`, `destructive`); "Desmarcar todo" del equipaje lo usa con `t.packingUnpackAll` y sin `destructive`. El borrado de una maleta con objetos, que necesita tres botones, va en `components/packing/delete-suitcase-dialog.tsx` |
 | `country-select.tsx` | Selector de país con los códigos de `@tripplanner/shared` |
 | `dialog.tsx` | Diálogo modal; contenedor de los formularios de sección |
 | `dropdown-menu.tsx` | Menú desplegable (menú de usuario, tema, idioma, "Más" del viaje) |
@@ -104,7 +104,11 @@ shadcn de `CLAUDE.md`):
 `section-header.tsx` (miga de pan, título con icono y navegación del viaje),
 `theme-provider.tsx`, `theme-toggle.tsx`, `language-toggle.tsx` y `ClientProviders.tsx`
 (idioma). Fuera de `ui/`, `apps/web/src/components/trips/trip-status-badge.tsx` mapea el estado
-del viaje a una variante de `Badge`.
+del viaje a una variante de `Badge`, y `apps/web/src/components/agents/agent-badge.tsx` es la marca
+de agente: un `Badge` `outline` con el icono `Bot` de lucide y "Añadido por <nombre>", "Editado
+por <nombre>" o, si el registro de 90 días ya no dice qué hizo, "Por <nombre>". La página resuelve
+los nombres y los da con `AgentLabelsProvider`; cada lista pone `<AgentBadge id={…} />` junto al
+nombre del elemento, que no pinta nada si no lo marcó un agente.
 
 ### Iconos
 

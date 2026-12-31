@@ -1,12 +1,32 @@
 import { z } from "zod";
-import { CURRENCIES, ISO_3166_ALPHA2_CODES } from "@tripplanner/shared";
+import { CURRENCIES, ISO_3166_ALPHA2_CODES, MAX_WEIGHT_GRAMS, SUITCASE_TYPES } from "@tripplanner/shared";
 
 // País: siempre código ISO 3166-1 alpha-2, nunca texto libre — el nombre a
 // mostrar se resuelve por locale en el momento del render (ver #264).
 export const countryCodeSchema = z.enum(ISO_3166_ALPHA2_CODES);
 
-const isHttpUrl = (url: string) => /^https?:\/\//i.test(url);
-const httpUrl = z.string().refine(isHttpUrl, "La URL debe usar http o https");
+// Enum opcional de un formulario: un campo sin elegir llega como "" (el campo
+// oculto de CountrySelect, un <Select> sin valor). Se trata como si no viniera;
+// un valor fuera del enum se sigue rechazando.
+export function optionalFormEnum<T extends z.ZodType>(schema: T) {
+  return z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
+}
+
+export const optionalCountryCodeSchema = optionalFormEnum(countryCodeSchema);
+
+export const isHttpUrl = (url: string) => /^https?:\/\//i.test(url);
+export const httpUrl = z.string().refine(isHttpUrl, "La URL debe usar http o https");
+
+// Enums shared by the form schemas below and the typed ones of agent-schemas.ts.
+export const flightClassSchema = z.enum(["ECONOMY", "PREMIUM_ECONOMY", "BUSINESS", "FIRST"]);
+export const expenseCategorySchema = z.enum(["FLIGHT", "ACCOMMODATION", "FOOD", "TRANSPORT", "ACTIVITY", "SHOPPING", "OTHER"]);
+export const accommodationTypeSchema = z.enum(["HOTEL", "HOSTEL", "AIRBNB", "APARTMENT", "RESORT", "OTHER"]);
+export const activityTypeSchema = z.enum(["ACTIVITY", "RESTAURANT", "MUSEUM", "TOUR", "TRANSPORT", "SHOW", "OTHER"]);
+export const bookingStatusSchema = z.enum(["PENDING", "RESERVED", "CONFIRMED", "CANCELLED"]);
+export const documentTypeSchema = z.enum(["PASSPORT", "VISA", "INSURANCE", "TICKET", "VOUCHER", "OTHER"]);
+export const taskPrioritySchema = z.enum(["LOW", "MEDIUM", "HIGH"]);
+export const diveCurrentSchema = z.enum(["NONE", "LIGHT", "MODERATE", "STRONG"]);
+export const diveEntryTypeSchema = z.enum(["SHORE", "BOAT"]);
 
 export const tripStatusSchema = z.enum(["PLANNING", "BOOKED", "ONGOING", "COMPLETED", "CANCELLED"]);
 
@@ -38,13 +58,13 @@ export const flightSchema = z.object({
   bookingRef: z.string().optional(),
   confirmationUrl: httpUrl.optional().or(z.literal("")),
   seatNumber: z.string().optional(),
-  class: z.enum(["ECONOMY", "PREMIUM_ECONOMY", "BUSINESS", "FIRST"]).default("ECONOMY"),
+  class: flightClassSchema.default("ECONOMY"),
   price: z.string().optional(),
   notes: z.string().optional(),
 });
 
 export const expenseSchema = z.object({
-  category: z.enum(["FLIGHT", "ACCOMMODATION", "FOOD", "TRANSPORT", "ACTIVITY", "SHOPPING", "OTHER"]),
+  category: expenseCategorySchema,
   description: z.string().min(1),
   amount: z.string().min(1),
   currency: z.enum(CURRENCIES).default("EUR"),
@@ -55,7 +75,7 @@ export const expenseSchema = z.object({
 
 export const accommodationSchema = z.object({
   name: z.string().min(1),
-  type: z.enum(["HOTEL", "HOSTEL", "AIRBNB", "APARTMENT", "RESORT", "OTHER"]).default("HOTEL"),
+  type: accommodationTypeSchema.default("HOTEL"),
   address: z.string().optional(),
   city: z.string().min(1),
   checkIn: z.string().min(1),
@@ -69,7 +89,7 @@ export const accommodationSchema = z.object({
 
 export const activitySchema = z.object({
   name: z.string().min(1),
-  type: z.enum(["ACTIVITY", "RESTAURANT", "MUSEUM", "TOUR", "TRANSPORT", "SHOW", "OTHER"]).default("ACTIVITY"),
+  type: activityTypeSchema.default("ACTIVITY"),
   description: z.string().optional(),
   location: z.string().optional(),
   city: z.string().optional(),
@@ -78,29 +98,41 @@ export const activitySchema = z.object({
   bookingRef: z.string().optional(),
   confirmationUrl: httpUrl.optional().or(z.literal("")),
   price: z.string().optional(),
-  status: z.enum(["PENDING", "RESERVED", "CONFIRMED", "CANCELLED"]).default("PENDING"),
+  status: bookingStatusSchema.default("PENDING"),
   notes: z.string().optional(),
 });
 
 export const documentSchema = z.object({
-  type: z.enum(["PASSPORT", "VISA", "INSURANCE", "TICKET", "VOUCHER", "OTHER"]),
+  type: documentTypeSchema,
   name: z.string().min(1),
   fileUrl: httpUrl.optional().or(z.literal("")),
   expiresAt: z.string().optional(),
   notes: z.string().optional(),
 });
 
+export const idSchema = z.string().min(1);
+export const nullableIdSchema = idSchema.nullable();
+// Ids for bulk actions come from the client: each write still filters by tripId.
+export const idListSchema = z.array(idSchema).min(1).max(1000);
+
 export const packingItemSchema = z.object({
-  name: z.string().min(1),
-  category: z.string().min(1),
-  quantity: z.string().default("1"),
+  name: z.string().trim().min(1, "El nombre es obligatorio"),
+  category: z.string().trim().min(1),
+  quantity: z.coerce.number().int().min(1).max(9999).default(1),
+  suitcaseId: z.string().nullish().transform((v) => v || null),
+});
+
+export const suitcaseSchema = z.object({
+  name: z.string().trim().min(1, "El nombre es obligatorio"),
+  type: z.enum(SUITCASE_TYPES).default("OTHER"),
+  weightGrams: z.number().int().min(0).max(MAX_WEIGHT_GRAMS).nullable().default(null),
 });
 
 export const taskSchema = z.object({
   title: z.string().min(1, "El título es obligatorio"),
   notes: z.string().optional(),
   dueDate: z.string().optional(),
-  priority: z.enum(["LOW", "MEDIUM", "HIGH"]).default("MEDIUM"),
+  priority: taskPrioritySchema.default("MEDIUM"),
 });
 
 export const unitSystemSchema = z.enum(["METRIC", "IMPERIAL"]);
@@ -119,7 +151,7 @@ export const waterTypeSchema = z.enum(["SALT", "FRESH", "BRACKISH", "CHLORINATED
 
 export const diveAreaSchema = z.object({
   name: z.string().min(1, "El nombre es obligatorio"),
-  country: countryCodeSchema.optional(),
+  country: optionalCountryCodeSchema,
   notes: z.string().optional(),
 });
 
@@ -127,7 +159,7 @@ export const diveSiteSchema = z.object({
   name: z.string().min(1, "El nombre es obligatorio"),
   diveAreaId: z.string().optional(),
   address: z.string().optional(),
-  country: countryCodeSchema.optional(),
+  country: optionalCountryCodeSchema,
   region: z.string().optional(),
   notes: z.string().optional(),
 });
@@ -161,10 +193,10 @@ export const diveLogSchema = z.object({
       "La valoración debe estar entre 1 y 5",
     ),
   visibilityHorizontal: z.string().optional(),
-  current: z.enum(["NONE", "LIGHT", "MODERATE", "STRONG"]).optional(),
+  current: optionalFormEnum(diveCurrentSchema),
   divemaster: z.string().optional(),
   boat: z.string().optional(),
-  entryType: z.enum(["SHORE", "BOAT"]).optional(),
+  entryType: optionalFormEnum(diveEntryTypeSchema),
   decoRequired: z.string().optional(),
   safetyStopMinutes: z.string().optional(),
   minPpo2: z.string().optional(),

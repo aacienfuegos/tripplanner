@@ -1,12 +1,10 @@
-import { Stack, useRouter } from "expo-router";
-import { TouchableOpacity } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Stack } from "expo-router";
 import { useColorScheme } from "nativewind";
 import { useT } from "@/contexts/I18nContext";
 import ModuleSwitcherHeader from "@/components/ModuleSwitcherHeader";
+import SettingsHeaderButton from "@/components/SettingsHeaderButton";
 
 export default function TripsLayout() {
-  const router = useRouter();
   const { t } = useT();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -26,11 +24,7 @@ export default function TripsLayout() {
         options={{
           headerShown: true,
           headerTitle: () => <ModuleSwitcherHeader current="trips" />,
-          headerRight: () => (
-            <TouchableOpacity onPress={() => router.push("/settings")} className="mr-1 p-1">
-              <Ionicons name="settings-outline" size={22} color={headerTint} />
-            </TouchableOpacity>
-          ),
+          headerRight: () => <SettingsHeaderButton />,
         }}
       />
       <Stack.Screen

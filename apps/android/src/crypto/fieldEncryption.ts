@@ -37,7 +37,7 @@ function hmac(ivB64: string, ciphertextB64: string, macKey: CryptoJS.lib.WordArr
   return CryptoJS.HmacSHA256(`${ivB64}:${ciphertextB64}`, macKey).toString(CryptoJS.enc.Base64);
 }
 
-const ENCRYPTED_FORMAT = /^v1:[^:]+:[^:]+:[^:]+$/;
+export const ENCRYPTED_FORMAT = /^v1:[^:]+:[^:]+:[^:]+$/;
 
 // Encrypt-then-MAC: CBC no autentica por sí solo, así que un HMAC separado
 // (con su propia clave) detecta si el ciphertext fue modificado en la DB.

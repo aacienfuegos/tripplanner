@@ -4,9 +4,14 @@ import Credentials from "next-auth/providers/credentials";
 import Resend from "next-auth/providers/resend";
 import { prisma } from "@/lib/prisma";
 import { authConfig } from "@/lib/auth.config";
-import { timingSafeStringEqual } from "@/lib/timing-safe";
-
-export const DEV_USER_ID = "dev-local-user-001";
+import {
+  DEV_TESTER_EMAIL,
+  DEV_TESTER_ID,
+  DEV_TESTER_NAME,
+  DEV_USER_ID,
+  devLoginEnabled,
+  matchDevCredentials,
+} from "@/lib/dev-login";
 
 function escapeHtml(str: string): string {
   return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -36,12 +41,7 @@ const providers: NextAuthConfig["providers"] = [
   ...authConfig.providers,
 ];
 
-// Staging comparte la misma imagen Docker que producción (next start fuerza
-// NODE_ENV=production en ambas) — ALLOW_DEV_LOGIN es el único flag que las
-// distingue, y solo debe existir en el .env de staging, nunca en el de prod.
-const devLoginAllowed = process.env.NODE_ENV !== "production" || process.env.ALLOW_DEV_LOGIN === "true";
-
-if (devLoginAllowed && process.env.DEV_ADMIN_EMAIL && process.env.DEV_ADMIN_PASSWORD) {
+if (devLoginEnabled()) {
   providers.push(
     Credentials({
       id: "dev-credentials",
@@ -51,22 +51,10 @@ if (devLoginAllowed && process.env.DEV_ADMIN_EMAIL && process.env.DEV_ADMIN_PASS
         password: { label: "Contraseña", type: "password" },
       },
       async authorize(credentials) {
-        const email = credentials?.email as string | undefined;
-        const password = credentials?.password as string | undefined;
-
-        if (
-          email !== undefined &&
-          password !== undefined &&
-          timingSafeStringEqual(email.trim(), process.env.DEV_ADMIN_EMAIL!.trim()) &&
-          timingSafeStringEqual(password, process.env.DEV_ADMIN_PASSWORD!)
-        ) {
-          return {
-            id: DEV_USER_ID,
-            email: process.env.DEV_ADMIN_EMAIL,
-            name: "Dev Admin",
-          };
-        }
-        return null;
+        return matchDevCredentials(
+          credentials?.email as string | undefined,
+          credentials?.password as string | undefined,
+        );
       },
     })
   );
@@ -139,6 +127,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             name: "Dev Admin",
             status: "APPROVED",
             isAdmin: true,
+          },
+        });
+      }
+      // Sin status en el update: una revocación o una denegación desde /admin se mantiene.
+      if (user.id === DEV_TESTER_ID) {
+        await prisma.user.upsert({
+          where: { id: DEV_TESTER_ID },
+          update: { isAdmin: false, name: DEV_TESTER_NAME, email: DEV_TESTER_EMAIL },
+          create: {
+            id: DEV_TESTER_ID,
+            email: DEV_TESTER_EMAIL,
+            name: DEV_TESTER_NAME,
+            status: "APPROVED",
+            isAdmin: false,
           },
         });
       }
