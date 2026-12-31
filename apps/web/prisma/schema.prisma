@@ -48,6 +48,9 @@ model User {
   agentGrants                AgentGrant[]
   oauthAuthorizationRequests OAuthAuthorizationRequest[]
   agentAuditEntries          AgentAuditEntry[]
+  oauthDeviceCodes           OAuthDeviceCode[]
+
+  diveImportItems DiveImportItem[]
 }
 
 model Settings {
@@ -658,6 +661,7 @@ model MediaSiteOffset {
 enum OAuthClientKind {
   MANUAL
   CIMD
+  DEVICE
 }
 
 enum AgentGrantRevokedReason {
@@ -674,7 +678,8 @@ enum OAuthTokenKind {
 
 model OAuthClient {
   id                String          @id @default(cuid())
-  // tpc_… para los registrados a mano; la URL del documento para los CIMD.
+  // tpc_… para los registrados a mano; la URL del documento para los CIMD; fijo
+  // para el DEVICE (lib/oauth/device.ts), que es uno, público y sin dueño.
   clientId          String          @unique
   kind              OAuthClientKind
   name              String
@@ -687,6 +692,7 @@ model OAuthClient {
   owner          User?                       @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
   grants         AgentGrant[]
   authorizations OAuthAuthorizationRequest[]
+  deviceCodes    OAuthDeviceCode[]
 
   @@index([ownerUserId])
 }
@@ -708,6 +714,8 @@ model AgentGrant {
   trips  AgentGrantTrip[]
   codes  OAuthCode[]
   tokens OAuthToken[]
+
+  deviceCodes OAuthDeviceCode[]
 
   @@index([userId])
   @@index([clientId])
@@ -757,6 +765,35 @@ model OAuthCode {
   grant AgentGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
 
   @@index([grantId])
+}
+
+// Flujo de dispositivo (RFC 8628): un código para el programa y otro corto que el
+// usuario escribe en /oauth/device. Aquí solo van sus huellas.
+model OAuthDeviceCode {
+  deviceCodeHash  String    @id
+  userCodeHash    String    @unique
+  clientId        String
+  scopes          String[]
+  intervalSeconds Int
+  lastPolledAt    DateTime?
+  createdAt       DateTime  @default(now())
+  expiresAt       DateTime
+  // Quien lo ha escrito, y el token CSRF de la pantalla que decide.
+  userId          String?
+  csrfTokenHash   String?
+  grantId         String?
+  approvedAt      DateTime?
+  deniedAt        DateTime?
+  consumedAt      DateTime?
+
+  client OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user   User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grant  AgentGrant? @relation(fields: [grantId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@index([userId])
+  @@index([grantId])
+  @@index([expiresAt])
 }
 
 model OAuthToken {
@@ -829,4 +866,40 @@ model AgentSuggestion {
   trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
 
   @@index([tripId, status])
+}
+
+enum DiveImportKind {
+  DIVE
+  SITE
+  CERTIFICATION
+  TRIP
+}
+
+enum DiveImportStatus {
+  PENDING
+  DISCARDED
+}
+
+// Lo que la sincronización de Diving Log no importa por su cuenta: lo que el
+// usuario tiene que decidir (PENDING) y lo que borró o no quiso (DISCARDED).
+model DiveImportItem {
+  id              String           @id @default(cuid())
+  userId          String
+  kind            DiveImportKind
+  externalId      String
+  status          DiveImportStatus @default(PENDING)
+  // La fila del fichero, para crearla si es otra. Vacío en lo descartado.
+  payload         Json?
+  // Las muestras de perfil que lleva el payload de una inmersión.
+  samples         Int              @default(0)
+  // Lo metido a mano a lo que se parece. En un viaje no se guarda: se calcula.
+  targetId        String?
+  // Las inmersiones importadas que esperan a este sitio o viaje.
+  diveExternalIds String[]
+  createdAt       DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, externalId])
+  @@index([userId, status, createdAt])
 }

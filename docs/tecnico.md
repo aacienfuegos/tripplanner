@@ -49,6 +49,15 @@ recoge solo lo que no está allí y sale del código.
   para el build. `better-sqlite3` va denegado porque su paquete ya trae el binario compilado.
   `scripts/comprobar-migraciones.sh <imagen>` aplica las migraciones a una base vacía sin salida a
   internet; corre en cada PR (`ci.yml`), antes de publicar staging y en `.github/actions/probar-imagen/`.
+- **Los ficheros de Diving Log se leen en otro proceso.** Uno manipulado puede bloquear SQLite o
+  agotar la memoria, y `better-sqlite3` es síncrono. `apps/web/src/lib/divinglog-reader.ts` arranca
+  `apps/web/workers/divinglog-reader.mjs` sin shell ni variables de entorno, con 256 MB de memoria de
+  JavaScript, y lo mata a los 10 segundos o a los 64 MB de salida. Lee de uno en uno en todo el
+  servidor, con una cola de 5. Solo admite tablas normales, sin columnas generadas, y pide cada texto
+  solo si no pasa del máximo. El `Dockerfile` copia `workers/` y ejecuta
+  `workers/check-divinglog-reader.mjs` durante el build: si falta el fichero o el addon, el build
+  para. Las tablas y columnas están en `workers/divinglog-tables.mjs`; `workers/` es JavaScript
+  plano y no puede importar nada de `src/`.
 - **El gate de `npm audit` necesita red.** `scripts/npm-audit.mjs` cruza cada entrada del lockfile
   que no es un workspace con su manifiesto de `registry.npmjs.org` (aristas y `hasInstallScript`),
   porque `npm ci` monta el árbol con lo que dice el lockfile. Si el registry no responde, falla
@@ -134,7 +143,8 @@ condiciona el despliegue y el mantenimiento (`apps/web/src/lib/oauth/`).
   minuto y cliente, contando solo las fallidas y mirado después de comprobar la credencial, así
   que un código o un refresco válidos nunca reciben 429 por el cliente. `/api/oauth/revoke`: 20
   por minuto e IP, antes de leer el cuerpo. `/oauth/authorize`: 30 por minuto e IP. La IP sale de
-  `CF-Connecting-IP` y, si falta, de `X-Real-IP`. Valen para el contenedor único de hoy: se
+  `CF-Connecting-IP` y, si falta, de `X-Real-IP`; las IPv6 cuentan por su `/64`. `/api/oauth/device`:
+  10 por minuto e IP. Escribir un código en `/oauth/device`: 5 fallos cada 10 minutos y usuario. Valen para el contenedor único de hoy: se
   reinician con él y, con varias réplicas, habría que moverlos a la base de datos.
 - **Salida a Internet nueva: CIMD** (`apps/web/src/lib/oauth/cimd.ts`). Un `client_id` con forma de
   URL `https` hace que el servidor descargue ese documento, con `node:https`: solo el puerto 443,
@@ -148,8 +158,40 @@ condiciona el despliegue y el mantenimiento (`apps/web/src/lib/oauth/`).
 - **Logs.** Las rutas de OAuth no registran cabeceras, cuerpos, URL con query ni valores de token
   o código, tampoco los inválidos. Un error inesperado se registra con su clase
   (`[oauth/token] server_error`), no con su mensaje.
+- **Flujo de dispositivo** (RFC 8628, `apps/web/src/lib/oauth/device.ts`). Un solo cliente público,
+  `tripplanner-divelog-sync`, para todos los programas y usuarios. Su permiso, `dives:import`, no está
+  en `SCOPES` ni en los metadatos, para que ningún cliente MCP lo pida, y sus tokens van ligados a
+  `${AUTH_URL}/api/dives/sync`: no valen en `/api/mcp`, ni los del MCP allí. `authorization_pending` y
+  `slow_down` no cuentan como fallos del cliente, que es compartido. Hay como mucho 1000 códigos
+  vivos: el siguiente quita el más antiguo que nadie haya escrito.
 - **Metadatos.** Se escriben a mano en `apps/web/src/lib/oauth/config.ts`. Del SDK de MCP, el
   servidor de autorización no usa nada.
+
+## Sincronización de Diving Log
+
+`POST /api/dives/sync` recibe el fichero SQLite en crudo (`application/octet-stream`) con el token de
+un programa conectado (`apps/web/src/app/api/dives/sync/route.ts`).
+
+- **Límites.** 12 subidas por hora y usuario, una importación a la vez en todo el servidor, 50 MB y 60
+  segundos para recibirlo. Va a un directorio temporal propio que se borra siempre.
+- **Respuesta.** `{ imported, existing, pending, deferred, discarded }`, cada uno con `dives`, `sites`,
+  `certifications` y `trips`. `pending` son las filas del fichero que esperan al usuario, también de
+  subidas anteriores; `deferred`, las que no han cabido y entrarán en la siguiente. Un viaje del que no
+  ha entrado ninguna inmersión no se cuenta.
+- **Errores.** 400 (`empty_file`, `unrecognized_file`, `empty_payload`, `limit_exceeded` con `limit`),
+  401, 403 (`Origin` ajeno), 408, 413, 415 y 429 con `Retry-After`. En los logs, solo la clase.
+- **Topes** (`SYNC_LIMITS` en `apps/web/src/lib/services/dive-sync.ts`). Por subida, 1.000.000 de
+  muestras de perfil nuevas, contadas antes de decodificarlas: las inmersiones que no caben quedan en
+  `deferred`. Por usuario, 5.000.000 de muestras, 10.000 inmersiones, 5.000 sitios y 500
+  certificaciones importadas, y 500 pendientes; solo dan error si la subida añade algo. Las inmersiones
+  y certificaciones repetidas que no caben entre los pendientes también quedan en `deferred`. Comparar
+  los nombres de los sitios nuevos con los escritos a mano tiene 20 segundos; si no bastan, no entra
+  nada y `limit` es `time`.
+- **Bloqueo.** Importar y resolver un pendiente toman el mismo `pg_advisory_xact_lock` del usuario, no
+  su fila. Antes de confirmar se relee que la conexión sigue sin revocar y el usuario, `APPROVED`.
+- **Qué se puede deducir.** El permiso no lee el logbook, pero con los totales se puede averiguar,
+  probando, si hay una inmersión a una hora, un sitio con un nombre o una certificación. Está aceptado:
+  la pantalla dice que no puede ver ni borrar el logbook y no promete más.
 
 ## Servidor MCP
 
@@ -294,11 +336,14 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   `/dashboard`, sin acceso a `/admin` y revocación y denegación desde `/admin` con su sesión
   abierta; al final lo vuelve a aprobar) y la selección múltiple del equipaje con búsqueda y filtro
   (`07-equipaje-seleccion`) y la pantalla de consentimiento a 390 px en los dos idiomas
-  (`08-consentimiento`). `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
+  (`08-consentimiento`), la importación del logbook desde la web y que la web responda mientras lee un
+  fichero hostil (`09-importar-logbook`, también contra la imagen) y conectar un programa,
+  sincronizar, las carreras contra PostgreSQL, lo pendiente en los dos idiomas y 500 inmersiones en
+  menos de un minuto (`10-sincronizar-logbook`). `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
   `PENDING` la firma `e2e/support/auth.ts` con el `AUTH_SECRET` del servidor de la prueba.
 - El consentimiento exige un `AUTH_URL` https, así que `playwright.config.ts` arranca además el mismo
-  build en el puerto 3100 con `AUTH_URL=https://localhost:3100`; se visita por http. Solo lo usa
-  `08-consentimiento`, que se salta contra una imagen Docker.
+  build en el puerto 3100 con `AUTH_URL=https://localhost:3100`; se visita por http. Lo usan
+  `08-consentimiento` y `10-sincronizar-logbook`, que se saltan contra una imagen Docker.
 - En local, la primera vez, `npx playwright install chromium` desde `apps/web/`. Antes de cada
   pasada, una base desechable recién migrada y sembrada (`npx prisma migrate deploy` y
   `npx prisma db seed`): el flujo de buceo cuenta con las inmersiones del seed y espera la nº 11.

@@ -23,12 +23,14 @@ const diveAreaDelete = vi.fn();
 const diveAreaFindUnique = vi.fn();
 const diveSiteCreate = vi.fn();
 const diveSiteUpdate = vi.fn();
-const diveSiteDelete = vi.fn();
+const diveSiteDelete = vi.fn(async (..._args: unknown[]) => ({ externalId: null }));
 const diveSiteFindUnique = vi.fn();
 const userFindUnique = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    // Interactive transactions, on the same mock.
+    $transaction: async (work: (tx: unknown) => Promise<unknown>) => work((await import("@/lib/prisma")).prisma),
     diveArea: {
       create: (...args: unknown[]) => diveAreaCreate(...args),
       update: (...args: unknown[]) => diveAreaUpdate(...args),

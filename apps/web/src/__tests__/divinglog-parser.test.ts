@@ -1,8 +1,8 @@
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, afterAll, beforeAll } from "vitest";
 import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
-import { parseDivingLogDatabase, DivingLogFileError } from "@/lib/divinglog-parser";
+import { parseDivingLogDatabase, DivingLogFileError, type DivingLogParseResult } from "@/lib/divinglog-parser";
 import { buildDivingLogFixture } from "./helpers/divinglog-fixture";
 
 const fixturePath = buildDivingLogFixture();
@@ -12,7 +12,10 @@ afterAll(() => {
 });
 
 describe("parseDivingLogDatabase", () => {
-  const result = parseDivingLogDatabase(fixturePath);
+  let result: DivingLogParseResult;
+  beforeAll(async () => {
+    result = await parseDivingLogDatabase(fixturePath);
+  });
 
   it("extracts all dive sites, including one not referenced by any dive", () => {
     expect(result.sites).toHaveLength(4);
@@ -201,21 +204,21 @@ describe("parseDivingLogDatabase", () => {
 });
 
 describe("parseDivingLogDatabase — hostile input", () => {
-  it("throws a clear DivingLogFileError for a file that isn't a SQLite database", () => {
+  it("throws a clear DivingLogFileError for a file that isn't a SQLite database", async () => {
     const dir = path.dirname(fixturePath);
     const notASqliteFile = path.join(dir, "not-a-db.sqlite");
     writeFileSync(notASqliteFile, "definitely not a sqlite file");
 
-    expect(() => parseDivingLogDatabase(notASqliteFile)).toThrow(DivingLogFileError);
+    await expect(parseDivingLogDatabase(notASqliteFile)).rejects.toThrow(DivingLogFileError);
   });
 
-  it("throws a clear DivingLogFileError when an expected table is missing", () => {
+  it("throws a clear DivingLogFileError when an expected table is missing", async () => {
     const dir = path.dirname(fixturePath);
     const wrongSchemaFile = path.join(dir, "wrong-schema.sqlite");
     const db = new Database(wrongSchemaFile);
     db.exec("CREATE TABLE SomeOtherApp (id INTEGER PRIMARY KEY);");
     db.close();
 
-    expect(() => parseDivingLogDatabase(wrongSchemaFile)).toThrow(DivingLogFileError);
+    await expect(parseDivingLogDatabase(wrongSchemaFile)).rejects.toThrow(DivingLogFileError);
   });
 });

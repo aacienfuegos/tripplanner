@@ -1,18 +1,18 @@
-import Database from "better-sqlite3";
 import { countryNameToCode } from "@tripplanner/shared";
+import { readDivingLogFile, type DivingLogTables } from "@/lib/divinglog-reader";
+import { createYielder } from "@/lib/yield";
 
-// Server-side, read-only parser for Diving Log (4.2.0 / DiveLogDT) SQLite
-// exports — see issue #169 for the verified field-by-field mapping.
-//
-// Security: the file is a user-uploaded binary opened with a full SQL engine.
-// To keep this from becoming an arbitrary-query surface driven by attacker
-// content, every SELECT below is a fixed, hardcoded column list against a
-// fixed table name — never built from PRAGMA table_info() or anything else
-// the uploaded file declares about itself. If a table or column is missing,
-// better-sqlite3 throws and we surface a generic "unrecognized file" error
-// instead of adapting to whatever schema the file happens to have.
+// From the rows of a Diving Log (4.2.0 / DiveLogDT) export to what TripPlanner
+// imports — see issue #169 for the verified field-by-field mapping. The file
+// itself is read in another process (divinglog-reader.ts), with fixed tables and
+// columns; here there is no SQLite, only its rows.
 
-export class DivingLogFileError extends Error {}
+export { DivingLogBusyError, DivingLogFileError } from "@/lib/divinglog-reader";
+
+// What the file may bring in each text. Longer notes and short texts are cut;
+// a longer externalId would stop identifying its row, so the row is dropped.
+export const MAX_SHORT_TEXT = 200;
+export const MAX_NOTES_TEXT = 10_000;
 
 export interface DivingLogParsedSite {
   externalId: string;
@@ -74,6 +74,20 @@ export interface DivingLogParsedEntry {
   profileSamples: DivingLogParsedProfileSample[];
 }
 
+// A dive as the file has it, with its profile still encoded: how many samples it
+// has is known from the length of the text, before decoding any.
+export interface DivingLogRawEntry extends Omit<DivingLogParsedEntry, "profileSamples"> {
+  profile: DivingLogRawProfile | null;
+}
+
+export interface DivingLogRawProfile {
+  samples: number;
+  depth: string;
+  intervalSeconds: number;
+  temp: string | null;
+  ndl: string | null;
+}
+
 export interface DivingLogParsedCertification {
   externalId: string;
   agency: string;
@@ -88,6 +102,10 @@ export interface DivingLogParseResult {
   entries: DivingLogParsedEntry[];
   certifications: DivingLogParsedCertification[];
   trips: DivingLogParsedTrip[];
+}
+
+export interface DivingLogRawResult extends Omit<DivingLogParseResult, "entries"> {
+  entries: DivingLogRawEntry[];
 }
 
 interface CountryRow {
@@ -185,29 +203,45 @@ interface LogbookRow {
   CNS: string | null;
 }
 
-// Caps every table read at the SQL level (not just post-parse Zod validation)
-// so a maliciously oversized file can't block the event loop by forcing
-// better-sqlite3's synchronous .all() to load millions of rows into memory.
-// No real dive logbook comes close to this — even a lifetime of daily diving
-// stays in the low thousands of dives.
-const MAX_ROWS_PER_TABLE = 5000;
+// Cut without leaving half a surrogate pair, which PostgreSQL's jsonb rejects.
+function cut(value: string, max: number): string {
+  if (value.length <= max) return value;
+  const end = /[\uD800-\uDBFF]/.test(value[max - 1]) ? max - 1 : max;
+  return value.slice(0, end).trim();
+}
 
-function runQuery<T>(db: Database.Database, sql: string): T[] {
-  try {
-    return db.prepare(`${sql} LIMIT ${MAX_ROWS_PER_TABLE}`).all() as T[];
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new DivingLogFileError(
-      `Fichero no reconocido: no coincide con el esquema esperado de Diving Log (${message})`,
-    );
-  }
+function shortText(value: string | null | undefined): string | undefined {
+  const text = nonEmpty(value);
+  return text === undefined ? undefined : cut(text, MAX_SHORT_TEXT);
+}
+
+function notesText(value: string | null, max = MAX_NOTES_TEXT): string | undefined {
+  const text = nonEmpty(value);
+  return text === undefined ? undefined : cut(text, max);
+}
+
+function externalIdOf(value: string | null): string | undefined {
+  const id = nonEmpty(value);
+  return id !== undefined && id.length <= MAX_SHORT_TEXT ? id : undefined;
+}
+
+const isStorable = (date: Date) => date.getFullYear() >= 1 && date.getFullYear() <= 9999;
+
+// The dates of the file are free text: what isn't one can't be stored.
+function isDate(value: string | null): value is string {
+  return !!value && value.length <= MAX_SHORT_TEXT && isStorable(new Date(value));
+}
+
+// A dive's day and time become one instant, as in mapDiveLogInput.
+function isDiveDay(value: string | null, time: string): value is string {
+  return !!value && value.length <= MAX_SHORT_TEXT && isStorable(new Date(`${value}T${time}:00`));
 }
 
 // "HH:MM" duration text -> total minutes. Diving Log stores Surfint this way
 // (e.g. "24:59" = 24h59min), not as a plain integer.
 function hmsToMinutes(value: string | null): number | undefined {
   if (!value) return undefined;
-  const match = /^(\d+):(\d{2})$/.exec(value.trim());
+  const match = /^(\d{1,6}):(\d{2})$/.exec(value.trim());
   if (!match) return undefined;
   return parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
 }
@@ -217,7 +251,7 @@ function hmsToMinutes(value: string | null): number | undefined {
 // that doesn't match (missing/malformed Entrytime), never throws.
 function normalizeEntryTime(value: string | null): string {
   const match = value ? /^(\d{1,2}):(\d{2})$/.exec(value.trim()) : null;
-  if (!match) return "00:00";
+  if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) return "00:00";
   return `${match[1].padStart(2, "0")}:${match[2]}`;
 }
 
@@ -229,7 +263,7 @@ function nonEmpty(value: string | null | undefined): string | undefined {
 function toNumberOrNull(value: string | null | undefined): number | null {
   if (!value) return null;
   const n = Number(value);
-  return Number.isFinite(n) ? n : null;
+  return Number.isFinite(n) && Math.abs(n) <= 1_000_000_000 ? n : null;
 }
 
 // Diving Log guarda internamente en imperial y convierte a métrico al
@@ -299,7 +333,7 @@ function splitPlaceName(raw: string): { name: string; area: string | undefined }
 // never the type names — without this join the user sees raw digit codes
 // instead of "Education, Deep, Wreck".
 function resolveDiveType(raw: string | null, namesById: Map<number, string>): string | undefined {
-  const trimmed = raw?.trim();
+  const trimmed = shortText(raw);
   if (!trimmed) return undefined;
   const names = trimmed
     .split(",")
@@ -338,250 +372,248 @@ function decodeChannel(raw: string | null, sampleChars: number, valueChars: numb
   return values;
 }
 
-function decodeProfile(
-  profile: string | null,
-  intervalSeconds: number | null,
-  profile2: string | null,
-  profile4: string | null,
-): DivingLogParsedProfileSample[] {
-  if (!profile || !intervalSeconds || intervalSeconds <= 0) return [];
-  const depthCm = decodeChannel(profile, PROFILE_SAMPLE_CHARS, PROFILE_DEPTH_CHARS);
-  const tempDeci = decodeChannel(profile2, TEMP_SAMPLE_CHARS, TEMP_VALUE_CHARS);
-  const ndl = decodeChannel(profile4, NDL_SAMPLE_CHARS, NDL_VALUE_CHARS);
+// An interval longer than a day is not a dive's.
+const MAX_INTERVAL_SECONDS = 86_400;
+
+function rawProfile(row: LogbookRow): DivingLogRawProfile | null {
+  const { Profile: depth, ProfileInt: intervalSeconds } = row;
+  if (!depth || !intervalSeconds || intervalSeconds <= 0 || intervalSeconds > MAX_INTERVAL_SECONDS) return null;
+  const samples = Math.min(Math.floor(depth.length / PROFILE_SAMPLE_CHARS), MAX_PROFILE_SAMPLES);
+  return samples > 0 ? { samples, depth, intervalSeconds, temp: row.Profile2, ndl: row.Profile4 } : null;
+}
+
+export function decodeProfile(profile: DivingLogRawProfile | null): DivingLogParsedProfileSample[] {
+  if (!profile) return [];
+  const depthCm = decodeChannel(profile.depth, PROFILE_SAMPLE_CHARS, PROFILE_DEPTH_CHARS);
+  const tempDeci = decodeChannel(profile.temp, TEMP_SAMPLE_CHARS, TEMP_VALUE_CHARS);
+  const ndl = decodeChannel(profile.ndl, NDL_SAMPLE_CHARS, NDL_VALUE_CHARS);
 
   const samples: DivingLogParsedProfileSample[] = [];
   for (let i = 0; i < depthCm.length; i++) {
-    if (!Number.isFinite(depthCm[i])) continue;
+    if (!Number.isFinite(depthCm[i]) || depthCm[i] < 0) continue;
     const temp = Number.isFinite(tempDeci[i]) ? round1(tempDeci[i] / 10) : null;
     const ndlMinutes = Number.isFinite(ndl[i]) ? ndl[i] : null;
-    samples.push({ seconds: (i + 1) * intervalSeconds, depth: round1(depthCm[i] / 100), temp, ndlMinutes });
+    // The interval may have decimals and the column is whole seconds: rounding
+    // the product, not the interval, keeps the error from adding up.
+    const seconds = Math.round((i + 1) * profile.intervalSeconds);
+    samples.push({ seconds, depth: round1(depthCm[i] / 100), temp, ndlMinutes });
   }
   return samples;
 }
 
-export function parseDivingLogDatabase(filePath: string): DivingLogParseResult {
-  let db: Database.Database;
-  try {
-    db = new Database(filePath, { readonly: true, fileMustExist: true });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new DivingLogFileError(`No se pudo abrir el fichero como base de datos SQLite (${message})`);
+const rowsOf = <T>(tables: DivingLogTables, table: string) => tables[table] as unknown as readonly T[];
+
+export async function convertDivingLog(tables: DivingLogTables): Promise<DivingLogRawResult> {
+  const pause = createYielder();
+  const countries = rowsOf<CountryRow>(tables, "Country");
+  const places = rowsOf<PlaceRow>(tables, "Place");
+  const brevets = rowsOf<BrevetRow>(tables, "Brevets");
+  const tanks = rowsOf<TankRow>(tables, "Tank");
+  const cities = rowsOf<CityRow>(tables, "City");
+  const divetypes = rowsOf<DivetypeRow>(tables, "Divetype");
+  const trips = rowsOf<TripRow>(tables, "Trip");
+  const logbook = rowsOf<LogbookRow>(tables, "Logbook");
+
+  const countryNameById = new Map<number, string>();
+  for (const c of countries) {
+    const name = shortText(c.Country);
+    if (name) countryNameById.set(c.ID, name);
   }
 
-  try {
-    const countries = runQuery<CountryRow>(db, "SELECT ID, Country FROM Country");
-    const places = runQuery<PlaceRow>(
-      db,
-      "SELECT ID, CountryID, Place, Lat, Lon, MaxDepth, Water, Comments, UUID FROM Place",
-    );
-    const brevets = runQuery<BrevetRow>(
-      db,
-      "SELECT ID, Brevet, Org, CertDate, Number, Instructor, UUID FROM Brevets",
-    );
-    const tanks = runQuery<TankRow>(
-      db,
-      "SELECT LogID, SortOrd, PresS, PresE, O2, He FROM Tank ORDER BY LogID, SortOrd",
-    );
-    const cities = runQuery<CityRow>(db, "SELECT ID, City FROM City");
-    const divetypes = runQuery<DivetypeRow>(db, "SELECT ID, Typename FROM Divetype");
-    const trips = runQuery<TripRow>(db, "SELECT ID, TripName, StartDate, EndDate, UUID FROM Trip");
-    const logbook = runQuery<LogbookRow>(
-      db,
-      `SELECT ID, Divedate, Entrytime, Surfint, Country, Place, PlaceID, CityID, Divetime, Depth,
-              Buddy, Comments, Divetype, Entry, Airtemp, Watertemp, Visibility, VisHor, Weight, Divesuit,
-              Rating, UUID, Divemaster, Boat, Deco, Profile, ProfileInt, Profile2, Profile4,
-              O2, He, PresS, PresE, DblTank, TripID, MinPPO2, MaxPPO2, CNS
-       FROM Logbook`,
-    );
-
-    const countryNameById = new Map<number, string>();
-    for (const c of countries) {
-      const name = nonEmpty(c.Country);
-      if (name) countryNameById.set(c.ID, name);
-    }
-
-    // Place.CountryID is unreliable in real exports (empty in #169's sample
-    // file, even though Country rows exist) — Logbook.Country is denormalized
-    // per-dive and does carry the value, so it's used as a fallback keyed by
-    // PlaceID. First non-empty value wins.
-    const countryByPlaceId = new Map<number, string>();
-    for (const row of logbook) {
-      if (!row.PlaceID) continue;
-      if (countryByPlaceId.has(row.PlaceID)) continue;
-      const country = nonEmpty(row.Country);
-      if (country) countryByPlaceId.set(row.PlaceID, country);
-    }
-
-    const cityNameById = new Map<number, string>();
-    for (const city of cities) {
-      const name = nonEmpty(city.City);
-      if (name) cityNameById.set(city.ID, name);
-    }
-
-    // Place itself has no city column — only Logbook.CityID does, denormalized
-    // per-dive same as Country above. First non-empty value wins.
-    const regionByPlaceId = new Map<number, string>();
-    for (const row of logbook) {
-      if (!row.PlaceID) continue;
-      if (regionByPlaceId.has(row.PlaceID)) continue;
-      const region = row.CityID ? cityNameById.get(row.CityID) : undefined;
-      if (region) regionByPlaceId.set(row.PlaceID, region);
-    }
-
-    const divetypeNameById = new Map<number, string>();
-    for (const dt of divetypes) {
-      const name = nonEmpty(dt.Typename);
-      if (name) divetypeNameById.set(dt.ID, name);
-    }
-
-    const tripExternalIdById = new Map<number, string>();
-    const parsedTrips: DivingLogParsedTrip[] = [];
-    for (const trip of trips) {
-      const externalId = nonEmpty(trip.UUID);
-      const name = nonEmpty(trip.TripName);
-      if (!externalId || !trip.ID || !name || !trip.StartDate || !trip.EndDate) continue;
-      tripExternalIdById.set(trip.ID, externalId);
-      parsedTrips.push({ externalId, name, startDate: trip.StartDate, endDate: trip.EndDate });
-    }
-
-    const placeExternalIdById = new Map<number, string>();
-    const sites: DivingLogParsedSite[] = [];
-    for (const place of places) {
-      const externalId = nonEmpty(place.UUID);
-      if (!externalId || !place.ID) continue;
-      placeExternalIdById.set(place.ID, externalId);
-
-      const rawCountry =
-        (place.CountryID ? countryNameById.get(place.CountryID) : undefined) ??
-        countryByPlaceId.get(place.ID);
-      // Diving Log exporta el país como nombre de texto (en la práctica,
-      // inglés — "Spain"), pero el resto de la app guarda código ISO
-      // 3166-1 — se resuelve aquí para que no haya país en texto libre en
-      // ningún punto de entrada (ver #264). Si no lo reconoce, se deja sin
-      // país en vez de guardar basura.
-      const country = rawCountry ? (countryNameToCode(rawCountry) ?? undefined) : undefined;
-
-      const { name, area } = splitPlaceName(nonEmpty(place.Place) ?? "—");
-
-      sites.push({
-        externalId,
-        name,
-        country,
-        region: area ?? regionByPlaceId.get(place.ID),
-        latitude: toNumberOrNull(place.Lat),
-        longitude: toNumberOrNull(place.Lon),
-        maxDepth: place.MaxDepth,
-        waterType: resolveWaterType(place.Water),
-        notes: nonEmpty(place.Comments),
-      });
-    }
-
-    const tanksByLogId = new Map<number, TankRow[]>();
-    for (const tank of tanks) {
-      const list = tanksByLogId.get(tank.LogID) ?? [];
-      list.push(tank);
-      tanksByLogId.set(tank.LogID, list);
-    }
-
-    const entries: DivingLogParsedEntry[] = [];
-    for (const row of logbook) {
-      const externalId = nonEmpty(row.UUID);
-      if (!externalId || !row.Divedate) continue;
-
-      const date = row.Divedate;
-      const time = normalizeEntryTime(row.Entrytime);
-
-      const rowTanks = (tanksByLogId.get(row.ID) ?? []).slice().sort(
-        (a, b) => (a.SortOrd ?? 0) - (b.SortOrd ?? 0),
-      );
-      const primaryTank = rowTanks[0];
-      const isDoubleTank = row.DblTank === 1;
-      // Diving Log guarda un resumen de gas/presión por buceo directamente en
-      // Logbook (O2/He/PresS/PresE) — es lo que muestra su propia UI y lo
-      // único fiable en exports reales verificados: la tabla Tank suele traer
-      // 2 filas idénticas con O2 de plantilla (p.ej. 19%) y presión vacía
-      // incluso en buceos de una sola botella, sin relación con el gas real
-      // usado. Tank solo se usa como fallback si el resumen falta, y el aviso
-      // de "botella adicional no importada" solo aplica si DblTank marca que
-      // el buceo fue realmente de doble botella.
-      const o2 = row.O2 ?? primaryTank?.O2 ?? null;
-      const he = row.He ?? primaryTank?.He ?? null;
-      const pressureStart = row.PresS ?? primaryTank?.PresS ?? null;
-      const pressureEnd = row.PresE ?? primaryTank?.PresE ?? null;
-      const extraTanks = isDoubleTank ? rowTanks.length - 1 : 0;
-
-      const notesParts = [nonEmpty(row.Comments)];
-      if (extraTanks > 0) {
-        notesParts.push(
-          `Import: ${extraTanks} ${pluralize(extraTanks, "botella adicional no importada", "botellas adicionales no importadas")} (ver Diving Log)`,
-        );
-      }
-      const notes = notesParts.filter(Boolean).join(" — ") || undefined;
-
-      const rating = row.Rating && row.Rating >= 1 && row.Rating <= 5 ? String(row.Rating) : undefined;
-      const visHor = toNumberOrNull(row.VisHor);
-      const cns = toNumberOrNull(row.CNS);
-
-      entries.push({
-        externalId,
-        date,
-        time,
-        depthMax: String(round1(row.Depth ?? 0)),
-        bottomTime: String(Math.round(row.Divetime ?? 0)),
-        surfaceInterval: hmsToMinutes(row.Surfint)?.toString(),
-        gasMix: classifyGasMix(o2, he),
-        o2Percentage: o2 !== null ? String(Math.round(o2)) : undefined,
-        heliumPercentage: he !== null ? String(Math.round(he)) : undefined,
-        pressureStart: pressureStart !== null ? String(Math.round(pressureStart)) : undefined,
-        pressureEnd: pressureEnd !== null ? String(Math.round(pressureEnd)) : undefined,
-        waterTemp: row.Watertemp != null ? String(round1(row.Watertemp)) : undefined,
-        airTemp: row.Airtemp != null ? String(round1(row.Airtemp)) : undefined,
-        visibility: row.Visibility != null ? String(round1(row.Visibility)) : undefined,
-        visibilityHorizontal: visHor !== null ? String(round1(visHor)) : undefined,
-        diveType: resolveDiveType(row.Divetype, divetypeNameById),
-        buddyName: nonEmpty(row.Buddy),
-        suitType: nonEmpty(row.Divesuit),
-        weight: row.Weight != null ? String(round1(row.Weight)) : undefined,
-        notes,
-        rating,
-        divemaster: nonEmpty(row.Divemaster),
-        boat: nonEmpty(row.Boat),
-        decoRequired: row.Deco === 1 ? "1" : undefined,
-        entryType: resolveEntryType(row.Entry),
-        minPpo2: row.MinPPO2 != null ? String(round1(row.MinPPO2)) : undefined,
-        maxPpo2: row.MaxPPO2 != null ? String(round1(row.MaxPPO2)) : undefined,
-        cnsPercent: cns !== null ? String(Math.round(cns)) : undefined,
-        diveSiteExternalId: row.PlaceID ? (placeExternalIdById.get(row.PlaceID) ?? null) : null,
-        tripExternalId: row.TripID ? (tripExternalIdById.get(row.TripID) ?? null) : null,
-        profileSamples: decodeProfile(row.Profile, row.ProfileInt, row.Profile2, row.Profile4),
-      });
-    }
-
-    const certifications: DivingLogParsedCertification[] = [];
-    for (const brevet of brevets) {
-      const externalId = nonEmpty(brevet.UUID);
-      if (!externalId) continue;
-      const agency = nonEmpty(brevet.Org);
-      const level = nonEmpty(brevet.Brevet);
-      if (!agency || !level) continue;
-
-      certifications.push({
-        externalId,
-        agency,
-        level,
-        certNumber: nonEmpty(brevet.Number),
-        issueDate: nonEmpty(brevet.CertDate),
-        instructorName: nonEmpty(brevet.Instructor),
-      });
-    }
-
-    // La query SQL no garantiza orden — se ordena aquí por fecha+hora
-    // descendente para que el import se revise en el mismo orden que el
-    // resto de la app (dive-log-list.tsx: más reciente primero).
-    entries.sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
-
-    return { sites, entries, certifications, trips: parsedTrips };
-  } finally {
-    db.close();
+  // Place.CountryID is unreliable in real exports (empty in #169's sample
+  // file, even though Country rows exist) — Logbook.Country is denormalized
+  // per-dive and does carry the value, so it's used as a fallback keyed by
+  // PlaceID. First non-empty value wins.
+  const countryByPlaceId = new Map<number, string>();
+  for (const row of logbook) {
+    if (!row.PlaceID) continue;
+    if (countryByPlaceId.has(row.PlaceID)) continue;
+    const country = shortText(row.Country);
+    if (country) countryByPlaceId.set(row.PlaceID, country);
   }
+
+  const cityNameById = new Map<number, string>();
+  for (const city of cities) {
+    const name = shortText(city.City);
+    if (name) cityNameById.set(city.ID, name);
+  }
+
+  // Place itself has no city column — only Logbook.CityID does, denormalized
+  // per-dive same as Country above. First non-empty value wins.
+  const regionByPlaceId = new Map<number, string>();
+  for (const row of logbook) {
+    if (!row.PlaceID) continue;
+    if (regionByPlaceId.has(row.PlaceID)) continue;
+    const region = row.CityID ? cityNameById.get(row.CityID) : undefined;
+    if (region) regionByPlaceId.set(row.PlaceID, region);
+  }
+
+  const divetypeNameById = new Map<number, string>();
+  for (const dt of divetypes) {
+    const name = shortText(dt.Typename);
+    if (name) divetypeNameById.set(dt.ID, name);
+  }
+
+  const tripExternalIdById = new Map<number, string>();
+  const parsedTrips: DivingLogParsedTrip[] = [];
+  for (const trip of trips) {
+    const externalId = externalIdOf(trip.UUID);
+    const name = shortText(trip.TripName);
+    if (!externalId || !trip.ID || !name || !isDate(trip.StartDate) || !isDate(trip.EndDate)) continue;
+    tripExternalIdById.set(trip.ID, externalId);
+    parsedTrips.push({ externalId, name, startDate: trip.StartDate, endDate: trip.EndDate });
+  }
+
+  const placeExternalIdById = new Map<number, string>();
+  const sites: DivingLogParsedSite[] = [];
+  for (const place of places) {
+    const externalId = externalIdOf(place.UUID);
+    if (!externalId || !place.ID) continue;
+    placeExternalIdById.set(place.ID, externalId);
+
+    const rawCountry =
+      (place.CountryID ? countryNameById.get(place.CountryID) : undefined) ??
+      countryByPlaceId.get(place.ID);
+    // Diving Log exporta el país como nombre de texto (en la práctica,
+    // inglés — "Spain"), pero el resto de la app guarda código ISO
+    // 3166-1 — se resuelve aquí para que no haya país en texto libre en
+    // ningún punto de entrada (ver #264). Si no lo reconoce, se deja sin
+    // país en vez de guardar basura.
+    const country = rawCountry ? (countryNameToCode(rawCountry) ?? undefined) : undefined;
+
+    const { name, area } = splitPlaceName(shortText(place.Place) ?? "—");
+
+    sites.push({
+      externalId,
+      name,
+      country,
+      region: area ?? regionByPlaceId.get(place.ID),
+      latitude: toNumberOrNull(place.Lat),
+      longitude: toNumberOrNull(place.Lon),
+      maxDepth: place.MaxDepth,
+      waterType: resolveWaterType(place.Water),
+      notes: notesText(place.Comments),
+    });
+  }
+
+  const tanksByLogId = new Map<number, TankRow[]>();
+  for (const tank of tanks) {
+    const list = tanksByLogId.get(tank.LogID) ?? [];
+    list.push(tank);
+    tanksByLogId.set(tank.LogID, list);
+  }
+
+  const entries: DivingLogRawEntry[] = [];
+  for (const row of logbook) {
+    const externalId = externalIdOf(row.UUID);
+    const date = row.Divedate;
+    const time = normalizeEntryTime(row.Entrytime);
+    if (!externalId || !isDiveDay(date, time)) continue;
+
+    const rowTanks = (tanksByLogId.get(row.ID) ?? []).slice().sort(
+      (a, b) => (a.SortOrd ?? 0) - (b.SortOrd ?? 0),
+    );
+    const primaryTank = rowTanks[0];
+    const isDoubleTank = row.DblTank === 1;
+    // Diving Log guarda un resumen de gas/presión por buceo directamente en
+    // Logbook (O2/He/PresS/PresE) — es lo que muestra su propia UI y lo
+    // único fiable en exports reales verificados: la tabla Tank suele traer
+    // 2 filas idénticas con O2 de plantilla (p.ej. 19%) y presión vacía
+    // incluso en buceos de una sola botella, sin relación con el gas real
+    // usado. Tank solo se usa como fallback si el resumen falta, y el aviso
+    // de "botella adicional no importada" solo aplica si DblTank marca que
+    // el buceo fue realmente de doble botella.
+    const o2 = row.O2 ?? primaryTank?.O2 ?? null;
+    const he = row.He ?? primaryTank?.He ?? null;
+    const pressureStart = row.PresS ?? primaryTank?.PresS ?? null;
+    const pressureEnd = row.PresE ?? primaryTank?.PresE ?? null;
+    const extraTanks = isDoubleTank ? rowTanks.length - 1 : 0;
+
+    const extraNote =
+      extraTanks > 0
+        ? `Import: ${extraTanks} ${pluralize(extraTanks, "botella adicional no importada", "botellas adicionales no importadas")} (ver Diving Log)`
+        : "";
+    // The comments are cut to leave room for the note about the extra tanks.
+    const comments = notesText(row.Comments, MAX_NOTES_TEXT - extraNote.length - 3);
+    const notes = [comments, extraNote].filter(Boolean).join(" — ") || undefined;
+
+    const rating = row.Rating && row.Rating >= 1 && row.Rating <= 5 ? String(row.Rating) : undefined;
+    const visHor = toNumberOrNull(row.VisHor);
+    const cns = toNumberOrNull(row.CNS);
+
+    entries.push({
+      externalId,
+      date,
+      time,
+      depthMax: String(round1(row.Depth ?? 0)),
+      bottomTime: String(Math.round(row.Divetime ?? 0)),
+      surfaceInterval: hmsToMinutes(row.Surfint)?.toString(),
+      gasMix: classifyGasMix(o2, he),
+      o2Percentage: o2 !== null ? String(Math.round(o2)) : undefined,
+      heliumPercentage: he !== null ? String(Math.round(he)) : undefined,
+      pressureStart: pressureStart !== null ? String(Math.round(pressureStart)) : undefined,
+      pressureEnd: pressureEnd !== null ? String(Math.round(pressureEnd)) : undefined,
+      waterTemp: row.Watertemp != null ? String(round1(row.Watertemp)) : undefined,
+      airTemp: row.Airtemp != null ? String(round1(row.Airtemp)) : undefined,
+      visibility: row.Visibility != null ? String(round1(row.Visibility)) : undefined,
+      visibilityHorizontal: visHor !== null ? String(round1(visHor)) : undefined,
+      diveType: shortText(resolveDiveType(row.Divetype, divetypeNameById)),
+      buddyName: shortText(row.Buddy),
+      suitType: shortText(row.Divesuit),
+      weight: row.Weight != null ? String(round1(row.Weight)) : undefined,
+      notes,
+      rating,
+      divemaster: shortText(row.Divemaster),
+      boat: shortText(row.Boat),
+      decoRequired: row.Deco === 1 ? "1" : undefined,
+      entryType: resolveEntryType(row.Entry),
+      minPpo2: row.MinPPO2 != null ? String(round1(row.MinPPO2)) : undefined,
+      maxPpo2: row.MaxPPO2 != null ? String(round1(row.MaxPPO2)) : undefined,
+      cnsPercent: cns !== null ? String(Math.round(cns)) : undefined,
+      diveSiteExternalId: row.PlaceID ? (placeExternalIdById.get(row.PlaceID) ?? null) : null,
+      tripExternalId: row.TripID ? (tripExternalIdById.get(row.TripID) ?? null) : null,
+      profile: rawProfile(row),
+    });
+    await pause();
+  }
+
+  const certifications: DivingLogParsedCertification[] = [];
+  for (const brevet of brevets) {
+    const externalId = externalIdOf(brevet.UUID);
+    if (!externalId) continue;
+    const agency = shortText(brevet.Org);
+    const level = shortText(brevet.Brevet);
+    if (!agency || !level) continue;
+
+    certifications.push({
+      externalId,
+      agency,
+      level,
+      certNumber: shortText(brevet.Number),
+      issueDate: isDate(brevet.CertDate) ? brevet.CertDate : undefined,
+      instructorName: shortText(brevet.Instructor),
+    });
+  }
+
+  // La query SQL no garantiza orden — se ordena aquí por fecha+hora
+  // descendente para que el import se revise en el mismo orden que el
+  // resto de la app (dive-log-list.tsx: más reciente primero).
+  entries.sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
+
+  return { sites, entries, certifications, trips: parsedTrips };
+}
+
+// Everything the file has, profiles included: what the web shows to review.
+export async function parseDivingLogDatabase(
+  filePath: string,
+  options: { timeoutMs?: number } = {},
+): Promise<DivingLogParseResult> {
+  const { entries: rawEntries, ...rest } = await convertDivingLog(await readDivingLogFile(filePath, options));
+  const pause = createYielder();
+  const entries: DivingLogParsedEntry[] = [];
+  for (const { profile, ...entry } of rawEntries) {
+    entries.push({ ...entry, profileSamples: decodeProfile(profile) });
+    await pause();
+  }
+  return { ...rest, entries };
 }

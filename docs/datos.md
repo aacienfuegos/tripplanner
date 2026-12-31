@@ -17,6 +17,8 @@ Fuente: `apps/web/prisma/schema.prisma`. Los identificadores son cadenas `cuid()
 | Buceo | `DiveArea`, `DiveSite`, `DiveLog`, `DiveProfileSample`, `DiveEquipment`, `DiveEquipmentService`, `DiveCertification` | Todos llevan `userId` salvo `DiveProfileSample`, que cuelga de `DiveLog` |
 | Vídeos | `MediaClip`, `MediaClipLink`, `MediaSiteOffset` | `MediaClip` y `MediaSiteOffset` llevan `userId`; `MediaClipLink` une un clip con una inmersión |
 | Agentes (OAuth) | `OAuthClient`, `AgentGrant`, `AgentGrantTrip`, `OAuthAuthorizationRequest`, `OAuthCode`, `OAuthToken` | `AgentGrant` (conexión) y `OAuthAuthorizationRequest` llevan `userId`; un `OAuthClient` manual lleva `ownerUserId` y uno CIMD no tiene dueño; `AgentGrantTrip`, `OAuthCode` y `OAuthToken` cuelgan de la conexión |
+| Dispositivos (OAuth) | `OAuthDeviceCode` | Lleva `userId` desde que alguien escribe su código; cuelga de un `OAuthClient` y, autorizado, de su conexión |
+| Diving Log | `DiveImportItem` | Lleva `userId` |
 | Agentes (registro) | `AgentAuditEntry` | Lleva `userId`; la conexión (`grantId`) y el viaje (`tripId`) van sin relación |
 | Agentes (sugerencias) | `AgentSuggestion` | Cuelga de un `Trip`; la conexión (`grantId`) va sin relación |
 
@@ -43,6 +45,14 @@ Relaciones entre modelos, a alto nivel:
   hasta que el usuario decide en la pantalla de consentimiento. `OAuthCode` y `OAuthToken`
   (acceso y refresco) tienen como clave la huella SHA-256 del valor: el valor no se guarda, ni
   el del token CSRF de la petición (`csrfTokenHash`).
+- `OAuthDeviceCode` es la petición de un programa sin navegador: las huellas del código largo
+  (`tpdc_`, que solo tiene el programa) y del corto (que escribe el usuario), 10 minutos de vida y qué
+  se decidió. Caducados, se borran al crear otro.
+- `DiveImportItem` es una fila de Diving Log que no ha entrado: `PENDING` espera al usuario y guarda en
+  `payload` lo necesario para crearla, en `targetId` lo metido a mano a lo que se parece y en
+  `diveExternalIds` las inmersiones que esperan a ese sitio o viaje; `DISCARDED` no vuelve a entrar al
+  sincronizar. Único por `(userId, kind, externalId)`. Resuelto, se borra, salvo un viaje rechazado.
+  `samples` son las muestras de su perfil, para sumarlas al tope sin leer el `payload`.
 - `AgentAuditEntry` es el registro de lo que escribe un agente: la conexión, la acción
   (`CREATED`, `UPDATED`, `DELETED`, `SUGGESTED`), el tipo y el ID del elemento, el viaje si lo
   hay y, en una edición, `changes` con `{campo: [antes, después]}` de los campos que cambian. En
@@ -76,6 +86,10 @@ Leídos de los `onDelete` del esquema:
   clientes manuales, conexiones, peticiones de autorización y entradas del registro de agentes;
   una conexión se lleva sus viajes, códigos y tokens, y un viaje borrado sale de las conexiones
   que lo tenían y se lleva sus sugerencias.
+- **Lo importado de Diving Log.** Borrar un `DiveLog`, `DiveSite`, `DiveCertification` o `Trip` con
+  `externalId`, desde la web o con un agente, deja un `DiveImportItem` `DISCARDED` en la misma
+  transacción (`apps/web/src/lib/services/dive-import-discards.ts`). Lo mira la sincronización, no la
+  importación web ni Restaurar.
 - **Por un agente.** Un agente borra un elemento por llamada y deja su fila en el registro, desde
   donde el usuario la restaura durante 90 días (`apps/web/src/lib/services/restore.ts`). No borra
   un sitio con inmersiones, una zona con sitios ni un equipo con inmersiones o mantenimiento, ni
@@ -251,6 +265,16 @@ crea la conexión, y solo se emite con `count === 1`: de dos peticiones simultá
 Una conexión sin uso en 90 días cuenta como revocada en cada comprobación y se marca `INACTIVE`
 la primera vez que se detecta; no hay proceso programado.
 
+### Programas que sincronizan Diving Log (OAuth, flujo de dispositivo)
+
+1. El programa pide en `/api/oauth/device` un código y enseña el corto.
+2. El usuario, con su sesión, lo escribe en `/oauth/device`. Desde ahí el código es suyo: otro usuario
+   ya no puede usarlo. Ve qué autoriza y acepta o cancela, con un token CSRF.
+3. Al autorizar se crea la conexión, sin viajes y con `dives:import` y `offline_access`. Cuenta en el
+   máximo de 10 y se revoca en `/profile/agents`; revocarla borra también su código.
+4. El programa, que pregunta en `/api/oauth/token` cada 5 segundos, recibe sus tokens una sola vez.
+   Rotan como los demás.
+
 ### Dónde se comprueba el acceso
 
 - **Proxy** (`apps/web/src/proxy.ts` con `authorized` de `apps/web/src/lib/auth.config.ts`): exige
@@ -258,10 +282,18 @@ la primera vez que se detecta; no hay proceso programado.
   `/api` y `/.well-known`. Sin sesión en `/oauth/authorize`, guarda la petición en `callbackUrl`;
   la página de inicio de sesión la vuelve a comprobar en cada una de sus cuatro server actions
   (`apps/web/src/app/auth/signin/actions.ts` con `apps/web/src/lib/oauth/callback-url.ts`): solo
-  una ruta relativa a `/oauth/authorize?`; si no, `/dashboard`.
+  una ruta relativa a `/oauth/authorize?` o exactamente `/oauth/device`; si no, `/dashboard`.
 - **Consentimiento** (`apps/web/src/app/oauth/authorize/`): fuera del layout protegido, relee el
   estado del usuario. Su server action usa `requireUser` y solo acepta una petición del propio
   usuario, sin caducar ni usar y con su token CSRF.
+- **Código de un programa** (`apps/web/src/app/oauth/device/`): fuera del layout protegido, relee el
+  estado del usuario al abrirla y, con `requireUser`, en sus dos server actions. La segunda exige ser
+  quien escribió el código y su token CSRF.
+- **Pendiente de Diving Log** (`apps/web/src/actions/dive-import-items.ts`, con
+  `apps/web/src/lib/services/dive-import-items.ts`): la lista, lo que se le parece y los viajes posibles
+  llevan el usuario de la sesión en el `where`, igual que resolver. Se reclama con un `updateMany`
+  condicionado a `PENDING`: de dos a la vez, una no encuentra nada. El viaje elegido tiene que estar
+  entre los posibles, calculados otra vez.
 - **Conexiones de agentes** (`apps/web/src/actions/agents.ts`): revocar y borrar un cliente van con
   el usuario de la sesión en el `where`; con el ID de otro no encuentran nada.
 - **Restaurar** (`restoreAgentDeletion` en `apps/web/src/actions/agents.ts`, con
@@ -307,6 +339,10 @@ la primera vez que se detecta; no hay proceso programado.
   - `oauth/token/route.ts` y `oauth/revoke/route.ts`: no usan sesión; la credencial es el
     código con su `code_verifier`, el token de refresco o el token a revocar, del mismo
     `client_id`.
+  - `oauth/device/route.ts`: pública, solo para el cliente de los programas y su permiso.
+  - `dives/sync/route.ts`: no usa sesión; la credencial es un token de acceso ligado a esa ruta y con
+    `dives:import` (`verifyImportToken`). Rechaza un `Origin` ajeno y el token en la dirección. Todo se
+    lee y se escribe con el usuario de la conexión.
   - `mcp/route.ts`: no usa sesión; la credencial es el token de acceso de la cabecera
     `Authorization`, comprobado en cada llamada como dice el paso 5 de arriba. Cada herramienta
     trabaja con el actor de agente de esa conexión sobre la capa de servicio, y antes de ejecutar

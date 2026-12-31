@@ -259,8 +259,20 @@ export const diveCertificationSchema = z.object({
 // diveCertificationSchema keeps this external-file boundary validated the
 // same way as manual entry.
 
+// The lengths a file may bring (lib/divinglog-parser.ts cuts to them). They are
+// here too because the web import gets its data back from the browser, not from
+// the reader.
+const shortText = z.string().max(200);
+const notesText = z.string().max(10_000);
+const importId = shortText.min(1);
+
 export const divingLogSiteSchema = diveSiteSchema.extend({
-  externalId: z.string().min(1),
+  externalId: importId,
+  name: shortText.min(1),
+  diveAreaId: shortText.optional(),
+  address: shortText.optional(),
+  region: shortText.optional(),
+  notes: notesText.optional(),
   latitude: z.number().nullable().optional(),
   longitude: z.number().nullable().optional(),
   maxDepth: z.number().nullable().optional(),
@@ -278,21 +290,52 @@ const divingLogProfileSampleSchema = z.object({
 });
 
 export const divingLogEntrySchema = diveLogSchema.omit({ diveSiteId: true, tripId: true }).extend({
-  externalId: z.string().min(1),
-  diveSiteExternalId: z.string().nullable(),
-  tripExternalId: z.string().nullable(),
+  externalId: importId,
+  diveSiteExternalId: shortText.nullable(),
+  tripExternalId: shortText.nullable(),
+  date: shortText.min(1),
+  depthMax: shortText.min(1),
+  bottomTime: shortText.min(1),
+  time: shortText.optional(),
+  surfaceInterval: shortText.optional(),
+  o2Percentage: shortText.optional(),
+  heliumPercentage: shortText.optional(),
+  pressureStart: shortText.optional(),
+  pressureEnd: shortText.optional(),
+  waterTemp: shortText.optional(),
+  airTemp: shortText.optional(),
+  visibility: shortText.optional(),
+  diveType: shortText.optional(),
+  buddyName: shortText.optional(),
+  suitType: shortText.optional(),
+  weight: shortText.optional(),
+  visibilityHorizontal: shortText.optional(),
+  divemaster: shortText.optional(),
+  boat: shortText.optional(),
+  decoRequired: shortText.optional(),
+  safetyStopMinutes: shortText.optional(),
+  minPpo2: shortText.optional(),
+  maxPpo2: shortText.optional(),
+  cnsPercent: shortText.optional(),
+  notes: notesText.optional(),
   profileSamples: z.array(divingLogProfileSampleSchema).max(4000).optional().default([]),
 });
 
 export const divingLogCertificationSchema = diveCertificationSchema.extend({
-  externalId: z.string().min(1),
+  externalId: importId,
+  agency: shortText.min(1),
+  level: shortText.min(1),
+  certNumber: shortText.optional(),
+  issueDate: shortText.optional(),
+  instructorName: shortText.optional(),
+  notes: notesText.optional(),
 });
 
 export const divingLogTripSchema = z.object({
-  externalId: z.string().min(1),
-  name: z.string().min(1),
-  startDate: z.string().min(1),
-  endDate: z.string().min(1),
+  externalId: importId,
+  name: shortText.min(1),
+  startDate: shortText.min(1),
+  endDate: shortText.min(1),
 });
 
 const MAX_DIVING_LOG_IMPORT_ROWS = 5000;

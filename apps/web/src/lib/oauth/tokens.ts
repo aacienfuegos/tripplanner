@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { timingSafeStringEqual } from "@/lib/timing-safe";
 
-// Prefixes so that secret scanners recognise them: code, access and refresh.
-export type SecretPrefix = "tpac_" | "tpat_" | "tprt_";
+// Prefixes so that secret scanners recognise them: code, access, refresh and
+// device code.
+export type SecretPrefix = "tpac_" | "tpat_" | "tprt_" | "tpdc_";
 
 export function generateSecret(prefix: SecretPrefix): string {
   return prefix + randomBytes(32).toString("base64url");

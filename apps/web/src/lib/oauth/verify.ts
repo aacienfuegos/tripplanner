@@ -2,7 +2,13 @@ import "server-only";
 import { OAuthError, OAuthErrorCode, type AuthInfo, type OAuthTokenVerifier } from "@modelcontextprotocol/server";
 import { prisma } from "@/lib/prisma";
 import type { Actor, AgentGrant, Scope } from "@/lib/services/actor";
-import { LAST_USED_GRANULARITY_MS, isScope, type OAuthConfig } from "@/lib/oauth/config";
+import {
+  IMPORT_SCOPE,
+  LAST_USED_GRANULARITY_MS,
+  importResource,
+  isScope,
+  type OAuthConfig,
+} from "@/lib/oauth/config";
 import { isInactive, revokeGrant } from "@/lib/oauth/grants";
 import { secretHash } from "@/lib/oauth/tokens";
 
@@ -19,11 +25,8 @@ export type VerifiedToken = {
 // connection that is neither revoked nor inactive, of a client that still
 // exists and of a user who is approved now. Pending or denied revokes nothing:
 // approving the user again brings the connection back (CA17).
-export async function verifyAccessToken(
-  config: OAuthConfig,
-  token: string,
-  now: Date = new Date(),
-): Promise<VerifiedToken | null> {
+// The scopes are as stored: each caller decides which ones it knows.
+async function findLiveGrant(token: string, resource: string, now: Date) {
   if (!token.startsWith("tpat_") || token.length > 100) return null;
   const tokenHash = secretHash(token);
   const row = await prisma.oAuthToken.findUnique({
@@ -38,7 +41,7 @@ export async function verifyAccessToken(
       },
     },
   });
-  if (!row || row.kind !== "ACCESS" || row.expiresAt <= now || row.resource !== config.resource) return null;
+  if (!row || row.kind !== "ACCESS" || row.expiresAt <= now || row.resource !== resource) return null;
   const { grant } = row;
   if (grant.revokedAt || grant.client.deletedAt || grant.user.status !== "APPROVED") return null;
   if (isInactive(grant.lastUsedAt, now)) {
@@ -48,6 +51,17 @@ export async function verifyAccessToken(
   if (now.getTime() - grant.lastUsedAt.getTime() > LAST_USED_GRANULARITY_MS) {
     await prisma.agentGrant.update({ where: { id: grant.id }, data: { lastUsedAt: now } });
   }
+  return { grant, tokenHash, expiresAt: row.expiresAt };
+}
+
+export async function verifyAccessToken(
+  config: OAuthConfig,
+  token: string,
+  now: Date = new Date(),
+): Promise<VerifiedToken | null> {
+  const live = await findLiveGrant(token, config.resource, now);
+  if (!live) return null;
+  const { grant, tokenHash, expiresAt } = live;
   return {
     userId: grant.userId,
     grant: {
@@ -58,8 +72,22 @@ export async function verifyAccessToken(
     },
     tokenHash,
     clientId: grant.client.clientId,
-    expiresAt: row.expiresAt,
+    expiresAt,
   };
+}
+
+export type ImportActor = { readonly userId: string; readonly grantId: string };
+
+// The token of a device, for POST /api/dives/sync. It carries no Scope of the
+// services: all it allows is that route.
+export async function verifyImportToken(
+  config: OAuthConfig,
+  token: string,
+  now: Date = new Date(),
+): Promise<ImportActor | null> {
+  const live = await findLiveGrant(token, importResource(config), now);
+  if (!live || !live.grant.scopes.includes(IMPORT_SCOPE)) return null;
+  return { userId: live.grant.userId, grantId: live.grant.id };
 }
 
 export type AgentActor = Extract<Actor, { kind: "agent" }>;

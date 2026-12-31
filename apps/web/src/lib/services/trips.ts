@@ -8,6 +8,7 @@ import { requireTrip } from "@/lib/services/access";
 import { orNotFound, parseInput } from "@/lib/services/errors";
 import { toDate } from "@/lib/services/dates";
 import { auditedCreate, auditedUpdate, markOf } from "@/lib/services/audit";
+import { deleteForGood } from "@/lib/services/dive-import-discards";
 import { recalculateExpenseConversions } from "@/lib/services/expenses";
 
 export async function createTrip(actor: Actor, input: TripInput) {
@@ -61,6 +62,8 @@ export async function updateTripStatus(actor: Actor, tripId: string, status: str
 
 export async function deleteTrip(actor: Actor, tripId: string) {
   await requireTrip(actor, tripId);
-  await orNotFound("Trip", prisma.trip.delete({ where: { id: tripId, userId: actor.userId } }));
+  await deleteForGood(prisma, actor.userId, "TRIP", (tx) =>
+    orNotFound("Trip", tx.trip.delete({ where: { id: tripId, userId: actor.userId } })),
+  );
   revalidatePath("/trips");
 }
