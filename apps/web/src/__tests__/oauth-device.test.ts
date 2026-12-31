@@ -277,7 +277,7 @@ describe("no access (CA2)", () => {
 
   it("not in /oauth/authorize with the client of the devices", async () => {
     await start();
-    expect(await resolveClient(DEVICE_CLIENT_ID)).toBeNull();
+    expect(await resolveClient(DEVICE_CLIENT_ID, new Date())).toBeNull();
   });
 });
 

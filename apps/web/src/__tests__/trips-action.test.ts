@@ -16,7 +16,7 @@ vi.mock("@/lib/auth", () => ({
 
 const findUnique = vi.fn();
 const update = vi.fn();
-const del = vi.fn();
+const del = vi.fn(async (..._args: unknown[]) => ({ externalId: null }));
 const userFindUnique = vi.fn();
 const expenseFindMany = vi.fn();
 const expenseUpdate = vi.fn();
@@ -24,6 +24,8 @@ const getExchangeRateMock = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    // Interactive transactions, on the same mock.
+    $transaction: async (work: (tx: unknown) => Promise<unknown>) => work((await import("@/lib/prisma")).prisma),
     trip: {
       findUnique: (...args: unknown[]) => findUnique(...args),
       update: (...args: unknown[]) => update(...args),

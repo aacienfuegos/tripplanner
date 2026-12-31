@@ -13,7 +13,7 @@ export const B = "user-b";
 
 const defaults = {
   user: (): Row => ({ id: nextId("user"), status: "APPROVED", isAdmin: false }),
-  trip: (): Row => ({ id: nextId("trip"), userId: "", name: "", currency: "EUR" }),
+  trip: (): Row => ({ id: nextId("trip"), userId: "", name: "", currency: "EUR", externalId: null }),
   destination: (): Row => ({ id: nextId("destination"), tripId: "", arrivalDate: new Date(0), order: 0 }),
   flight: (): Row => ({ id: nextId("flight"), tripId: "" }),
   accommodation: (): Row => ({ id: nextId("accommodation"), tripId: "" }),
@@ -23,16 +23,28 @@ const defaults = {
   task: (): Row => ({ id: nextId("task"), tripId: "" }),
   suitcase: (): Row => ({ id: nextId("suitcase"), tripId: "" }),
   packingItem: (): Row => ({ id: nextId("item"), tripId: "", suitcaseId: null, packed: false }),
-  diveLog: (): Row => ({ id: nextId("dive"), userId: "", tripId: null, date: new Date(0), diveNumber: 0, diveSiteId: null, equipment: [] }),
-  diveSite: (): Row => ({ id: nextId("site"), userId: "", address: null, diveAreaId: null }),
+  diveLog: (): Row => ({ id: nextId("dive"), userId: "", tripId: null, date: new Date(0), diveNumber: 0, diveSiteId: null, equipment: [], externalId: null }),
+  diveSite: (): Row => ({ id: nextId("site"), userId: "", address: null, diveAreaId: null, externalId: null }),
   diveArea: (): Row => ({ id: nextId("area"), userId: "" }),
   diveEquipment: (): Row => ({ id: nextId("equipment"), userId: "", name: "", status: "OWNED" }),
   diveEquipmentService: (): Row => ({ id: nextId("service"), userId: "", equipmentId: "" }),
-  diveCertification: (): Row => ({ id: nextId("certification"), userId: "" }),
+  diveCertification: (): Row => ({ id: nextId("certification"), userId: "", externalId: null }),
   diveProfileSample: (): Row => ({ id: nextId("sample"), diveLogId: "", seconds: 0, depth: 0, temp: null, ndlMinutes: null }),
+  diveImportItem: (): Row => ({
+    id: nextId("import"),
+    userId: "",
+    kind: "DIVE",
+    externalId: "",
+    status: "PENDING",
+    payload: null,
+    samples: 0,
+    targetId: null,
+    diveExternalIds: [],
+    createdAt: new Date(),
+  }),
   mediaClip: (): Row => ({ id: nextId("clip"), userId: "" }),
   mediaClipLink: (): Row => ({ clipId: "", diveLogId: "", included: true }),
-  agentGrant: (): Row => ({ id: nextId("grant"), userId: "", name: "" }),
+  agentGrant: (): Row => ({ id: nextId("grant"), userId: "", name: "", revokedAt: null, user: { status: "APPROVED" } }),
   agentAuditEntry: (): Row => ({
     id: nextId("entry"),
     userId: "",
@@ -69,6 +81,9 @@ const relations: Partial<Record<keyof Tables, Parameters<typeof table>[2]>> = {
   agentSuggestion: {
     trip: (row, where) => state.trip.some((trip) => trip.id === row.tripId && matchesWhere(trip, where)),
   },
+  diveProfileSample: {
+    diveLog: (row, where) => state.diveLog.some((dive) => dive.id === row.diveLogId && matchesWhere(dive, where)),
+  },
 };
 
 const models = Object.fromEntries(keys.map((key) => [key, table(state[key], defaults[key], relations[key])])) as {
@@ -93,7 +108,16 @@ async function queryRaw(strings: TemplateStringsArray, ...values: unknown[]): Pr
   return [];
 }
 
-const client = { ...models, $queryRaw: queryRaw };
+// The one raw write: the profiles of a sync, as JSON (dive-import-state.ts).
+async function executeRaw(strings: TemplateStringsArray, ...values: unknown[]): Promise<number> {
+  if (!strings.join("?").includes('INSERT INTO "DiveProfileSample"')) {
+    await queryRaw(strings, ...values);
+    return 0;
+  }
+  return (await models.diveProfileSample.createMany({ data: JSON.parse(String(values[0])) as Row[] })).count;
+}
+
+const client = { ...models, $queryRaw: queryRaw, $executeRaw: executeRaw };
 
 // Interactive transactions roll back on throw, like Prisma's. The array form
 // gets the writes already started, as Prisma's would get them queued.

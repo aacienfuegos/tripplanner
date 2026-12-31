@@ -13,6 +13,7 @@ import {
 } from "@/lib/services/access";
 import { NotFoundError, orNotFound, parseInput } from "@/lib/services/errors";
 import { auditedCreate, auditedUpdate } from "@/lib/services/audit";
+import { deleteForGood } from "@/lib/services/dive-import-discards";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -128,7 +129,9 @@ export async function updateDiveLog(actor: Actor, id: string, input: Partial<Div
 }
 
 export async function deleteDiveLog(actor: Actor, id: string) {
-  await orNotFound("Dive", prisma.diveLog.delete({ where: { id, userId: actor.userId } }));
+  await deleteForGood(prisma, actor.userId, "DIVE", (tx) =>
+    orNotFound("Dive", tx.diveLog.delete({ where: { id, userId: actor.userId } })),
+  );
   await renumberDives(actor.userId);
   revalidatePath("/dives");
 }

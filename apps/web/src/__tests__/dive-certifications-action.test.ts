@@ -15,11 +15,13 @@ vi.mock("@/lib/auth", () => ({
 
 const diveCertificationCreate = vi.fn();
 const diveCertificationUpdate = vi.fn();
-const diveCertificationDelete = vi.fn();
+const diveCertificationDelete = vi.fn(async (..._args: unknown[]) => ({ externalId: null }));
 const userFindUnique = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    // Interactive transactions, on the same mock.
+    $transaction: async (work: (tx: unknown) => Promise<unknown>) => work((await import("@/lib/prisma")).prisma),
     diveCertification: {
       create: (...args: unknown[]) => diveCertificationCreate(...args),
       update: (...args: unknown[]) => diveCertificationUpdate(...args),
