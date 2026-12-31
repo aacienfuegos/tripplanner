@@ -167,5 +167,13 @@ export async function handleMcpPost(request: Request): Promise<Response> {
     return parseError(400, "Parse error: the request body is not valid JSON");
   }
 
+  // The request counted as one call before its body was read. A JSON-RPC batch
+  // carries more: each of its messages counts, or none of them runs.
+  const extraCalls = Array.isArray(body) ? body.length - 1 : 0;
+  if (extraCalls > 0) {
+    const batchLimit = perConnection.hit(actor.grant.id, Date.now(), extraCalls);
+    if (batchLimit.limited) return tooManyRequests(batchLimit.retryAfterSeconds, NO_STORE);
+  }
+
   return refusal(body, actor, resourceMetadataUrl) ?? handler.fetch(request, { authInfo, parsedBody: body });
 }

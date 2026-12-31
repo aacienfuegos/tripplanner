@@ -130,7 +130,8 @@ los que se creen después) y los permisos marcados.
   administrador, qué vídeos van con una inmersión. De un viaje fuera de la conexión, una inmersión
   solo enseña su identificador, y no se puede mover de ahí.
 - Al crear algo igual a lo que ya hay, no se crea y el agente recibe el existente; puede repetirlo
-  indicando que lo cree igualmente.
+  indicando que lo cree igualmente. Dos nombres que llevan números distintos ("Act 01" y "Act 02")
+  no son iguales.
 - Borrar, con su permiso aparte en viajes y en buceo: un elemento cada vez, como mucho 20 por
   conexión en 24 horas, y todo se puede restaurar desde el registro durante 90 días. En el buceo no
   se borra un sitio con inmersiones, una zona con sitios ni un equipo usado en una inmersión o con
@@ -203,8 +204,8 @@ Español e inglés en las dos apps.
   `apps/web/src/i18n/index.ts` (`WebTKeys` sale de `es.ts`). El idioma se resuelve en
   `apps/web/src/lib/locale.ts`: cookie `locale` si es válida; si no, `Accept-Language`; si no,
   inglés. El selector de la barra escribe esa cookie
-  (`apps/web/src/contexts/LanguageContext.tsx`). El atributo `lang` del `<html>` es fijo `es`
-  (`apps/web/src/app/layout.tsx`).
+  (`apps/web/src/contexts/LanguageContext.tsx`). El atributo `lang` del `<html>` es ese
+  mismo idioma (`apps/web/src/app/layout.tsx`).
 - Android: textos en `apps/android/src/i18n/es.ts` y `apps/android/src/i18n/en.ts`. El idioma
   inicial es el del sistema (español si el código es `es`, inglés en otro caso) y la elección se
   guarda en AsyncStorage (`apps/android/src/contexts/I18nContext.tsx`). Hay textos fijos fuera de

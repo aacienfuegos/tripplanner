@@ -24,8 +24,12 @@ test("idioma: el dashboard y la lista de viajes pasan a inglés y vuelven", asyn
     await expect(heading).toContainText(screen.es);
     await switchLocale(page, "es", "en");
     await expect(heading).toContainText(screen.en);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await switchLocale(page, "en", "es");
     await expect(heading).toContainText(screen.es);
+    await expect(page.locator("html")).toHaveAttribute("lang", "es");
   }
 });
 
@@ -55,5 +59,21 @@ test.describe("a 390 px", () => {
       await attachScreenshot(page, testInfo, `390px-${screen.name}`);
       await expectNoHorizontalOverflow(page, screen.name);
     }
+  });
+
+  // La tarjeta recorta lo que se sale, así que el desborde de la página no lo ve.
+  test("el importe gastado del viaje de Japón cabe entero en su tarjeta", async ({ page }, testInfo) => {
+    await loginDevAdmin(page);
+    await page.goto("/trips");
+    await page.getByText(SEED_TRIP, { exact: true }).click();
+    await page.waitForURL(/\/trips\/(?!new$)[^/]+$/);
+    const amount = page.getByText(es.statsSpent, { exact: true }).locator("xpath=following-sibling::p[1]");
+    await expect(amount).toContainText("JPY");
+    const { scrollWidth, clientWidth } = await amount.evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    }));
+    await attachScreenshot(page, testInfo, "390px-gastado");
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
   });
 });

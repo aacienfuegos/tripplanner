@@ -1,12 +1,12 @@
 import { test as base, expect, type BrowserContext } from "@playwright/test";
-import { ALLOWED_BLOCKED_HOSTS, APP_ORIGIN } from "./network";
+import { ALLOWED_BLOCKED_HOSTS, APP_ORIGINS } from "./network";
 
 // Para los contextos que abre la propia prueba (browser.newContext()), que no pasan por la fixture.
 export async function blockExternalRequests(context: BrowserContext): Promise<() => void> {
   const blockedHosts = new Set<string>();
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url());
-    if (url.origin === APP_ORIGIN) return route.continue();
+    if (APP_ORIGINS.includes(url.origin)) return route.continue();
     blockedHosts.add(url.hostname);
     return route.abort("blockedbyclient");
   });

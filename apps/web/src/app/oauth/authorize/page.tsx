@@ -145,11 +145,11 @@ export default async function AuthorizePage({
           <CardDescription>{t.agentsConsentIntro.replace("{client}", view.client.name)}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
             <dt className="text-muted-foreground">{t.agentsConsentClientDomain}</dt>
-            <dd className="break-all font-medium">{origin}</dd>
+            <dd className="wrap-break-word font-medium">{origin}</dd>
             <dt className="text-muted-foreground">{t.agentsConsentRedirect}</dt>
-            <dd className="break-all font-medium">{redirectHost}</dd>
+            <dd className="wrap-break-word font-medium">{redirectHost}</dd>
           </dl>
           {isLoopbackRedirect(view.redirectUri) && (
             <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">

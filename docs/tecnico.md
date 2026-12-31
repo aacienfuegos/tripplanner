@@ -103,6 +103,8 @@ usan la misma capa con el actor de agente (ver "Servidor MCP").
   `apps/web/src/lib/duplicates.ts`; `checkDuplicates` de la importación IA usa las de sus seis
   secciones, y las herramientas de crear de los agentes, todas
   (`apps/web/src/lib/services/agent-duplicates.ts`). La web no busca duplicados al crear.
+  Los nombres se comparan con `isFuzzyMatch` (`apps/web/src/lib/fuzzy-match.ts`, copiada en
+  `apps/android/src/db/import.ts`): si los dos llevan números y no son los mismos, son distintos.
 - **Registro y marca** (`apps/web/src/lib/services/audit.ts`): con un agente, la escritura y su
   entrada de `AgentAuditEntry` van en una transacción interactiva; en una edición, la entrada
   guarda los campos que cambian con su valor de antes y de después, sin los que deriva el propio
@@ -154,7 +156,7 @@ condiciona el despliegue y el mantenimiento (`apps/web/src/lib/oauth/`).
 Lo que pueden hacer los agentes está en `docs/producto.md`, "Acceso de agentes (MCP)". Aquí, cómo
 está hecho (`apps/web/src/lib/mcp/` y `apps/web/src/app/api/mcp/route.ts`).
 
-- **SDK.** `@modelcontextprotocol/server` 2.4.0, versión exacta en `dependencies` de
+- **SDK.** `@modelcontextprotocol/server` 2.6.0, versión exacta en `dependencies` de
   `apps/web/package.json`: entra en la imagen. Ya estaba en el lockfile como dependencia de
   desarrollo de `shadcn`; trae `@modelcontextprotocol/core` y usa el `zod` de la web.
 - **Sin estado.** La pasarela de Paperclip habla la revisión `2025-11-25`, que el SDK sirve con
@@ -166,7 +168,8 @@ está hecho (`apps/web/src/lib/mcp/` y `apps/web/src/app/api/mcp/route.ts`).
   token en la query; el token bearer con `requireBearerAuth` del SDK y el verificador propio
   (`mcpTokenVerifier` en `apps/web/src/lib/oauth/verify.ts`), que da 401 con `resource_metadata`
   (y `error="invalid_token"` si había token); 429 con `Retry-After` pasadas 120 llamadas por minuto
-  y conexión; un cuerpo de más de 1 MB, 413; y un `tools/call` de una herramienta del catálogo
+  y conexión, donde cada mensaje de un lote JSON-RPC cuenta como una llamada (si el lote no cabe
+  entero, no se ejecuta nada); un cuerpo de más de 1 MB, 413; y un `tools/call` de una herramienta del catálogo
   cuyo scope no tiene la conexión, 403 `insufficient_scope` con el scope que falta, sin ejecutar
   nada (en un lote, basta con una). `create_trip` y `update_trip` con una lista de viajes, 403
   `forbidden` sin desafío: no se arregla pidiendo más scopes.
@@ -290,8 +293,12 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   `/admin` y el usuario de pruebas (`06-usuario-pruebas`: contraseña errónea, entrada hasta
   `/dashboard`, sin acceso a `/admin` y revocación y denegación desde `/admin` con su sesión
   abierta; al final lo vuelve a aprobar) y la selección múltiple del equipaje con búsqueda y filtro
-  (`07-equipaje-seleccion`). `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
+  (`07-equipaje-seleccion`) y la pantalla de consentimiento a 390 px en los dos idiomas
+  (`08-consentimiento`). `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
   `PENDING` la firma `e2e/support/auth.ts` con el `AUTH_SECRET` del servidor de la prueba.
+- El consentimiento exige un `AUTH_URL` https, así que `playwright.config.ts` arranca además el mismo
+  build en el puerto 3100 con `AUTH_URL=https://localhost:3100`; se visita por http. Solo lo usa
+  `08-consentimiento`, que se salta contra una imagen Docker.
 - En local, la primera vez, `npx playwright install chromium` desde `apps/web/`. Antes de cada
   pasada, una base desechable recién migrada y sembrada (`npx prisma migrate deploy` y
   `npx prisma db seed`): el flujo de buceo cuenta con las inmersiones del seed y espera la nº 11.
@@ -307,7 +314,7 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   artefacto `e2e-imagen`. Sus variables son las mismas de `ci.yml`: si cambian allí, cambian en
   `action.yml` y en `arrancar.sh`.
 - Qué se corta: en el navegador, la fixture de `e2e/support/fixtures.ts` aborta todo lo que no
-  vaya a `http://localhost:3000` y la prueba falla si lo abortado no está en `ALLOWED_BLOCKED_HOSTS`
+  vaya a `http://localhost:3000` o `http://localhost:3100` y la prueba falla si lo abortado no está en `ALLOWED_BLOCKED_HOSTS`
   (`e2e/support/network.ts`, las dos de teselas). Desde el servidor, en la CI, el paso "Cortar
   terceros en el servidor" resuelve a `127.0.0.1` y `::1` Nominatim, `open.er-api.com`, Resend y las
   teselas; en local ese corte no existe y el servidor sí sale a esos orígenes. Contra una imagen, el

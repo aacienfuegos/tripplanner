@@ -18,7 +18,7 @@ vi.mock("@/lib/geocode-items", () => ({
   geocodeDiveSite: vi.fn(),
 }));
 
-const diveLogCreate = vi.fn();
+const diveLogCreate = vi.fn().mockResolvedValue({ id: "new-dive", diveNumber: 0 });
 const diveLogUpdate = vi.fn();
 const diveLogDelete = vi.fn();
 const diveLogFindMany = vi.fn();

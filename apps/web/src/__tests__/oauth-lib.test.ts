@@ -111,6 +111,15 @@ describe("RateLimiter", () => {
     expect(limiter.peek("k", 1).limited).toBe(true);
   });
 
+  it("several calls at once go in all or none, and the wait is for as many as they need", () => {
+    const limiter = new RateLimiter(3, 60_000);
+    expect(limiter.hit("k", 0).limited).toBe(false);
+    expect(limiter.hit("k", 10_000).limited).toBe(false);
+    expect(limiter.hit("k", 20_000, 3)).toEqual({ limited: true, retryAfterSeconds: 50 });
+    expect(limiter.hit("k", 20_000).limited).toBe(false);
+    expect(limiter.hit("empty", 0, 4)).toEqual({ limited: true, retryAfterSeconds: 60 });
+  });
+
   it("takes the address from CF-Connecting-IP, then X-Real-IP", () => {
     expect(clientIp(new Headers({ "cf-connecting-ip": "1.2.3.4", "x-real-ip": "5.6.7.8" }))).toBe("1.2.3.4");
     expect(clientIp(new Headers({ "x-real-ip": "5.6.7.8" }))).toBe("5.6.7.8");
