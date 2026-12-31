@@ -1,13 +1,19 @@
 "use server";
 
-import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/action-auth";
 import { geocodeDiveSite } from "@/lib/geocode-items";
-import { mapDiveLogInput } from "@/lib/dive-log-mapper";
 import { renumberDives } from "@/lib/dive-numbering";
-import { isFuzzyMatch } from "@/lib/fuzzy-match";
+import { comparableName, isSameName } from "@/lib/fuzzy-match";
+import { createYielder } from "@/lib/yield";
+import {
+  createImportedSites,
+  createImportedTrip,
+  importedCertificationRow,
+  importedDiveRow,
+  profileSampleRows,
+} from "@/lib/services/dive-import-rows";
 import {
   divingLogImportPayloadSchema,
   DivingLogImportPayload,
@@ -55,13 +61,26 @@ export async function checkDivingLogDuplicates(
   const certExternalIds = new Set(existingCerts.map((c) => c.externalId));
   const tripExternalIds = new Set(existingTrips.map((t) => t.externalId));
 
+  // Every site of the file against every imported one: in slices, so that a
+  // long list doesn't hold the server.
+  const pause = createYielder();
+  const existingNames = existingSites.map((site) => comparableName(site.name));
+  const sites: boolean[] = [];
+  for (const site of data.sites) {
+    let duplicate = siteExternalIds.has(site.externalId);
+    const name = comparableName(site.name);
+    for (let i = 0; !duplicate && i < existingNames.length; i++) {
+      duplicate = isSameName(existingNames[i], name);
+      if (i % 64 === 0) await pause();
+    }
+    sites.push(duplicate);
+  }
+
   return {
     // Primary signal is externalId (survives reimport of the exact same DivingLog
     // row); a fuzzy name match also flags sites that were entered manually before
     // ever importing, so the user notices the potential overlap.
-    sites: data.sites.map(
-      (s) => siteExternalIds.has(s.externalId) || existingSites.some((e) => isFuzzyMatch(e.name, s.name)),
-    ),
+    sites,
     logs: data.logs.map((l) => logExternalIds.has(l.externalId)),
     certifications: data.certifications.map((c) => certExternalIds.has(c.externalId)),
     trips: data.trips.map((t) => tripExternalIds.has(t.externalId)),
@@ -79,6 +98,7 @@ export async function bulkImportDivingLog(payload: DivingLogImportPayload): Prom
   const userId = await requireUser();
   const data = divingLogImportPayloadSchema.parse(payload);
 
+  const needsGeocoding: string[] = [];
   const result = await prisma.$transaction(async (tx) => {
     const result: DivingLogImportResult = { sites: 0, logs: 0, certifications: 0, trips: 0 };
 
@@ -94,49 +114,10 @@ export async function bulkImportDivingLog(payload: DivingLogImportPayload): Prom
 
       const toCreate = data.sites.filter((s) => !siteIdByExternalId.has(s.externalId));
 
-      // El área extraída de "{Sitio} - {Área}" (ver splitPlaceName en el
-      // parser) solo se guardaba como texto libre en `region` — la app tiene
-      // una entidad DiveArea real que agrupa sitios en la lista y el import
-      // nunca la usaba, así que sitios de la misma zona aparecían sueltos.
-      // Se resuelve/crea por nombre (case-insensitive) para agruparlos.
-      const existingAreas = await tx.diveArea.findMany({ where: { userId }, select: { id: true, name: true } });
-      const areaIdByName = new Map(existingAreas.map((a) => [a.name.trim().toLowerCase(), a.id]));
-      async function resolveOrCreateDiveArea(name: string, country: string | null): Promise<string> {
-        const key = name.trim().toLowerCase();
-        const existingId = areaIdByName.get(key);
-        if (existingId) return existingId;
-        const created = await tx.diveArea.create({ data: { userId, name, country } });
-        areaIdByName.set(key, created.id);
-        return created.id;
-      }
-
-      const needsGeocoding: string[] = [];
-      for (const s of toCreate) {
-        const diveAreaId = s.region ? await resolveOrCreateDiveArea(s.region, s.country || null) : null;
-        const created = await tx.diveSite.create({
-          data: {
-            userId,
-            diveAreaId,
-            name: s.name,
-            country: s.country || null,
-            region: s.region || null,
-            maxDepth: s.maxDepth ?? null,
-            waterType: s.waterType ?? null,
-            notes: s.notes || null,
-            latitude: s.latitude ?? null,
-            longitude: s.longitude ?? null,
-            source: "IMPORTED",
-            externalId: s.externalId,
-          },
-        });
-        siteIdByExternalId.set(s.externalId, created.id);
-        // Diving Log exports almost never include coordinates (verified against
-        // #169's real sample: 0/27 sites had Lat/Lon) — fall back to the same
-        // best-effort geocoding manual site creation already uses.
-        if (created.latitude === null || created.longitude === null) needsGeocoding.push(created.id);
-        result.sites += 1;
-      }
-      for (const id of needsGeocoding) void geocodeDiveSite(id);
+      const created = await createImportedSites(tx, userId, toCreate);
+      for (const site of created) siteIdByExternalId.set(site.externalId, site.id);
+      needsGeocoding.push(...created.filter((site) => site.needsGeocoding).map((site) => site.id));
+      result.sites = created.length;
     }
 
     const tripIdByExternalId = new Map<string, string>();
@@ -151,40 +132,18 @@ export async function bulkImportDivingLog(payload: DivingLogImportPayload): Prom
 
       const toCreate = data.trips.filter((t) => !tripIdByExternalId.has(t.externalId));
       for (const t of toCreate) {
-        const endDate = new Date(t.endDate);
-        const created = await tx.trip.create({
-          data: {
-            userId,
-            name: t.name,
-            startDate: new Date(t.startDate),
-            endDate,
-            // Un viaje importado de un logbook ya sucedió salvo que su fecha de
-            // fin todavía esté en el futuro (viaje futuro ya planeado en Diving Log).
-            status: endDate < new Date() ? "COMPLETED" : "BOOKED",
-            source: "IMPORTED",
-            externalId: t.externalId,
-          },
-        });
-        tripIdByExternalId.set(t.externalId, created.id);
+        tripIdByExternalId.set(t.externalId, await createImportedTrip(tx, userId, t));
         result.trips += 1;
       }
     }
 
     if (data.logs.length > 0) {
-      // diveNumber es un valor temporal — renumberDives lo recalcula por
-      // fecha justo después de insertar las filas.
-      const rows: Prisma.DiveLogCreateManyInput[] = data.logs.map((log) => {
-        const diveSiteId = log.diveSiteExternalId ? (siteIdByExternalId.get(log.diveSiteExternalId) ?? null) : null;
-        const tripId = log.tripExternalId ? (tripIdByExternalId.get(log.tripExternalId) ?? null) : null;
-        return {
-          userId,
-          diveNumber: 0,
-          source: "IMPORTED",
-          externalId: log.externalId,
-          tripId,
-          ...mapDiveLogInput(log, diveSiteId),
-        };
-      });
+      const rows = data.logs.map((log) =>
+        importedDiveRow(userId, log, {
+          diveSiteId: log.diveSiteExternalId ? (siteIdByExternalId.get(log.diveSiteExternalId) ?? null) : null,
+          tripId: log.tripExternalId ? (tripIdByExternalId.get(log.tripExternalId) ?? null) : null,
+        }),
+      );
 
       const created = await tx.diveLog.createMany({ data: rows, skipDuplicates: true });
       result.logs = created.count;
@@ -192,22 +151,19 @@ export async function bulkImportDivingLog(payload: DivingLogImportPayload): Prom
     }
 
     if (data.certifications.length > 0) {
-      const rows: Prisma.DiveCertificationCreateManyInput[] = data.certifications.map((c) => ({
-        userId,
-        agency: c.agency,
-        level: c.level,
-        certNumber: c.certNumber || null,
-        issueDate: c.issueDate ? new Date(c.issueDate) : null,
-        instructorName: c.instructorName || null,
-        source: "IMPORTED",
-        externalId: c.externalId,
-      }));
+      const rows = data.certifications.map((c) => importedCertificationRow(userId, c));
       const created = await tx.diveCertification.createMany({ data: rows, skipDuplicates: true });
       result.certifications = created.count;
     }
 
     return result;
   });
+
+  // Diving Log exports almost never include coordinates (verified against
+  // #169's real sample: 0/27 sites had Lat/Lon) — fall back to the same
+  // best-effort geocoding manual site creation already uses. After the
+  // transaction: before it commits, nobody else sees the site.
+  for (const id of needsGeocoding) void geocodeDiveSite(id);
 
   // El perfil profundidad/tiempo se guarda fuera de la transacción anterior:
   // createMany no soporta relaciones anidadas, y con miles de muestras por
@@ -226,14 +182,12 @@ export async function bulkImportDivingLog(payload: DivingLogImportPayload): Prom
     const logIdByExternalId = new Map(matched.map((l) => [l.externalId, l.id]));
 
     const diveLogIds: string[] = [];
-    const sampleRows: Prisma.DiveProfileSampleCreateManyInput[] = [];
+    const sampleRows: ReturnType<typeof profileSampleRows> = [];
     for (const log of logsWithProfile) {
       const diveLogId = logIdByExternalId.get(log.externalId);
       if (!diveLogId) continue;
       diveLogIds.push(diveLogId);
-      for (const s of log.profileSamples) {
-        sampleRows.push({ diveLogId, seconds: s.seconds, depth: s.depth, temp: s.temp, ndlMinutes: s.ndlMinutes });
-      }
+      for (const row of profileSampleRows(diveLogId, log.profileSamples)) sampleRows.push(row);
     }
 
     if (diveLogIds.length > 0) {
