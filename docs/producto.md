@@ -84,6 +84,17 @@ Fuente: `apps/web/src/app/(app)/dives/` y `apps/web/src/actions/dive*.ts`.
 - Certificaciones y estadísticas (pestañas de `apps/web/src/app/(app)/dives/page.tsx`).
 - Importación del logbook de Diving Log (fichero SQLite) por
   `apps/web/src/app/api/dives/import/route.ts` y `apps/web/src/actions/dive-import.ts`.
+- Sincronización del logbook de Diving Log: un programa sube el fichero sin pasar por la web. Se
+  conecta una vez escribiendo en `/oauth/device` el código corto que enseña, y su permiso solo
+  importa: no puede ver ni borrar el logbook (`apps/web/src/lib/services/dive-sync.ts`).
+  - Solo entra lo nuevo. Lo que ya está no se toca, tampoco el perfil. O entra todo o nada.
+  - Lo que TripPlanner tendría que adivinar espera en el bloque "Pendiente de Diving Log" de
+    `/dives`: el viaje de una inmersión nueva, un sitio con el nombre de uno metido a mano, una
+    inmersión a la misma hora que una metida a mano y una certificación con la misma agencia y
+    nivel. Se resuelve de uno en uno o todo a la vez, y no se vuelve a preguntar
+    (`apps/web/src/lib/services/dive-import-items.ts`).
+  - Una inmersión, un sitio, una certificación o un viaje importados que se borran en TripPlanner no
+    vuelven al sincronizar. Importar desde la web sí los recupera.
 - Vídeos y fotos de la inmersión: biblioteca indexada desde el servidor, enlazada con Jellyfin.
   Solo la ve el administrador y solo si la biblioteca está configurada
   (`apps/web/src/lib/dive-media.ts`, `mediaConfigFor`; `apps/web/src/actions/media.ts`).
@@ -107,7 +118,9 @@ Fuente: `apps/web/src/app/(app)/dives/` y `apps/web/src/actions/dive*.ts`.
   pestaña Registro muestra, por conexión, lo que han creado, editado, borrado y sugerido los
   agentes en los últimos 90 días, con el valor de antes y el de después de cada campo editado. Lo
   borrado trae su nombre y "Restaurar", que lo vuelve a crear con los mismos datos; si el viaje o
-  el equipo al que pertenecía ya no existe, no se restaura y lo dice.
+  el equipo al que pertenecía ya no existe, no se restaura y lo dice. Los programas que sincronizan
+  Diving Log son conexiones como las demás; su registro tiene una entrada con los totales por cada
+  sincronización que añade algo.
 
 ### Acceso de agentes (MCP)
 
