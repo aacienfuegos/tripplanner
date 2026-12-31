@@ -41,6 +41,11 @@ plantilla=$(node -p "require.resolve('expo/template.tgz')")
 npx --no-install expo prebuild --platform android --no-install --template "$plantilla"
 
 cd android
-./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+# Gradle reintenta los cortes de red y los 5xx, 408 y 429 de los repositorios,
+# pero por defecto se rinde en unos 3 s. Con 8 intentos aguanta unos 2 minutos.
+# Un error de compilación no se reintenta.
+./gradlew assembleRelease --no-daemon --stacktrace \
+  -Dorg.gradle.internal.network.retry.max.attempts=8 \
+  -PreactNativeArchitectures=x86_64
 cp app/build/outputs/apk/release/app-release.apk "$salida/$version.apk"
 ls -l "$salida"
