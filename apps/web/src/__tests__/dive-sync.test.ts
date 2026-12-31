@@ -135,6 +135,16 @@ describe("what goes in", () => {
     expect(fakeServiceDb.dump()).toEqual(before);
   });
 
+  it("rounds the seconds of a profile whose interval has decimals, also from the web", async () => {
+    const logbook: Logbook = { dives: [{ id: "d1", at: "2025-05-01 10:00", samples: 4, interval: 2.5 }] };
+    const seconds = () => fakeServiceDb.rows("diveProfileSample").map((row) => row.seconds);
+    expect((await sync(logbook)).imported.dives).toBe(1);
+    expect(seconds()).toEqual([3, 5, 8, 10]);
+    reset();
+    await importFromWeb(logbook);
+    expect(seconds()).toEqual([3, 5, 8, 10]);
+  });
+
   it("counts a row that comes twice in the file once", async () => {
     const result = await sync({ dives: [{ id: "d", at: "2025-01-01 10:00" }, { id: "d", at: "2025-01-02 10:00" }] });
     expect(result.imported.dives).toBe(1);
@@ -268,6 +278,12 @@ describe("limits", () => {
   ])("over the %s one nothing goes in (CA11)", async (limit, change) => {
     Object.assign(SYNC_LIMITS, change);
     await unchanged(() => sync(LOGBOOK), limit);
+  });
+
+  it("stop comparing site names when the time runs out, and nothing goes in", async () => {
+    reset({ diveSite: [{ id: "manual", userId: A, name: "Otro sitio" }] });
+    SYNC_LIMITS.comparisonMs = -1;
+    await unchanged(() => sync(LOGBOOK), "time");
   });
 
   it("only matter when the upload adds something", async () => {
@@ -420,6 +436,25 @@ describe("POST /api/dives/sync", () => {
     } finally {
       SYNC_LIMITS.dives = dives;
     }
+  });
+
+  it("frees the turn when comparing site names takes too long", async () => {
+    const { comparisonMs } = SYNC_LIMITS;
+    const [{ id: userId }] = fakeServiceDb.rows("user");
+    reset({
+      user: [{ id: userId }],
+      agentGrant: [{ id: "g", userId }],
+      diveSite: [{ id: "manual", userId, name: "Otro sitio" }],
+    });
+    SYNC_LIMITS.comparisonMs = -1;
+    try {
+      const res = await upload(good());
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "limit_exceeded", limit: "time" });
+    } finally {
+      SYNC_LIMITS.comparisonMs = comparisonMs;
+    }
+    expect((await upload(good())).status).toBe(200);
   });
 
   it("does one at a time, and frees the turn afterwards", async () => {

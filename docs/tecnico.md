@@ -184,7 +184,9 @@ un programa conectado (`apps/web/src/app/api/dives/sync/route.ts`).
   muestras de perfil nuevas, contadas antes de decodificarlas: las inmersiones que no caben quedan en
   `deferred`. Por usuario, 5.000.000 de muestras, 10.000 inmersiones, 5.000 sitios y 500
   certificaciones importadas, y 500 pendientes; solo dan error si la subida añade algo. Las inmersiones
-  y certificaciones repetidas que no caben entre los pendientes también quedan en `deferred`.
+  y certificaciones repetidas que no caben entre los pendientes también quedan en `deferred`. Comparar
+  los nombres de los sitios nuevos con los escritos a mano tiene 20 segundos; si no bastan, no entra
+  nada y `limit` es `time`.
 - **Bloqueo.** Importar y resolver un pendiente toman el mismo `pg_advisory_xact_lock` del usuario, no
   su fila. Antes de confirmar se relee que la conexión sigue sin revocar y el usuario, `APPROVED`.
 - **Qué se puede deducir.** El permiso no lee el logbook, pero con los totales se puede averiguar,

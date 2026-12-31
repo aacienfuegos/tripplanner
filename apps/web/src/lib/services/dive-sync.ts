@@ -42,10 +42,13 @@ export const SYNC_LIMITS = {
   sites: 5_000,
   certifications: 500,
   pending: 500,
+  // Comparing site names. The transaction expiring doesn't stop that loop, and
+  // meanwhile nobody else can import.
+  comparisonMs: 20_000,
 };
 const TRANSACTION = { timeout: 60_000, maxWait: 10_000 };
 
-export type SyncLimit = "samples" | "dives" | "sites" | "certifications" | "pending";
+export type SyncLimit = "samples" | "dives" | "sites" | "certifications" | "pending" | "time";
 export class SyncLimitError extends Error {
   constructor(readonly limit: SyncLimit) {
     super(`Limit exceeded: ${limit}`);
@@ -130,6 +133,7 @@ const idsByExternalId = (rows: readonly { id: string; externalId: string | null 
 // doesn't say otherwise. With several, none: it can't be told which.
 async function lookalikes(sites: readonly ImportedSite[], manual: readonly { id: string; name: string; country: string | null }[]) {
   const pause = createYielder();
+  const deadline = performance.now() + SYNC_LIMITS.comparisonMs;
   const known = manual.map((site) => ({ ...site, comparable: comparableName(site.name) }));
   const found = new Map<string, string>();
   for (const site of sites) {
@@ -138,7 +142,10 @@ async function lookalikes(sites: readonly ImportedSite[], manual: readonly { id:
     for (let i = 0; i < known.length && matches.length < 2; i++) {
       const { id, country, comparable } = known[i];
       if (!(country && site.country && country !== site.country) && isSameName(comparable, name)) matches.push(id);
-      if (i % 64 === 0) await pause();
+      if (i % 64 === 0) {
+        if (performance.now() > deadline) throw new SyncLimitError("time");
+        await pause();
+      }
     }
     if (matches.length === 1) found.set(site.externalId, matches[0]);
   }

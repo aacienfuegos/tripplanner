@@ -393,7 +393,10 @@ export function decodeProfile(profile: DivingLogRawProfile | null): DivingLogPar
     if (!Number.isFinite(depthCm[i]) || depthCm[i] < 0) continue;
     const temp = Number.isFinite(tempDeci[i]) ? round1(tempDeci[i] / 10) : null;
     const ndlMinutes = Number.isFinite(ndl[i]) ? ndl[i] : null;
-    samples.push({ seconds: (i + 1) * profile.intervalSeconds, depth: round1(depthCm[i] / 100), temp, ndlMinutes });
+    // The interval may have decimals and the column is whole seconds: rounding
+    // the product, not the interval, keeps the error from adding up.
+    const seconds = Math.round((i + 1) * profile.intervalSeconds);
+    samples.push({ seconds, depth: round1(depthCm[i] / 100), temp, ndlMinutes });
   }
   return samples;
 }

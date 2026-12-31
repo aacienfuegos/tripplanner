@@ -18,6 +18,8 @@ type Dive = {
   readonly site?: string;
   readonly trip?: string;
   readonly samples?: number;
+  // Seconds between samples, 10 by default.
+  readonly interval?: number;
   readonly notes?: string;
 };
 export type Logbook = {
@@ -78,7 +80,7 @@ export function writeLogbook(dir: string, logbook: Logbook, name = "logbook.sqli
         TripID: numberOf(trips, dive.trip),
         Comments: dive.notes ?? null,
         Profile: dive.samples ? profileText(dive.samples) : null,
-        ProfileInt: dive.samples ? 10 : null,
+        ProfileInt: dive.samples ? (dive.interval ?? 10) : null,
       });
     });
   })();
