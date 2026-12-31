@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { TABLES } from "../../../workers/divinglog-tables.mjs";
@@ -31,6 +32,7 @@ export const profileText = (samples: number) =>
   Array.from({ length: samples }, (_, i) => `${String(500 + (i % 1000)).padStart(5, "0")}0000000`).join("");
 
 export function writeLogbook(dir: string, logbook: Logbook, name = "logbook.sqlite"): string {
+  mkdirSync(dir, { recursive: true });
   const file = path.join(dir, name);
   const db = new Database(file);
   for (const [table, columns] of Object.entries(TABLES)) {
