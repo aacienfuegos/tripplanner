@@ -11,17 +11,22 @@ function decodificar(texto) {
   });
 }
 
+// El volcado pone entre comillas simples los valores que llevan comillas dobles.
+const VALOR = `(?:"[^"]*"|'[^']*')`;
+const NODO = new RegExp(`<(/?)node((?:\\s+[\\w:-]+=${VALOR})*)\\s*(/?)>`, "g");
+const ATRIBUTO = new RegExp(`([\\w:-]+)=(${VALOR})`, "g");
+
 // Lista de nodos en orden de documento. Cada uno lleva sus descendientes.
 export function leerPantalla(xml) {
   const nodos = [];
   const abiertos = [];
-  for (const [, cierre, atributos, solo] of xml.matchAll(/<(\/?)node((?:\s+[\w:-]+="[^"]*")*)\s*(\/?)>/g)) {
+  for (const [, cierre, atributos, solo] of xml.matchAll(NODO)) {
     if (cierre) {
       abiertos.pop();
       continue;
     }
     const a = {};
-    for (const [, clave, valor] of atributos.matchAll(/([\w:-]+)="([^"]*)"/g)) a[clave] = decodificar(valor);
+    for (const [, clave, valor] of atributos.matchAll(ATRIBUTO)) a[clave] = decodificar(valor.slice(1, -1));
     const [x1, y1, x2, y2] = (a.bounds?.match(/-?\d+/g) ?? [0, 0, 0, 0]).map(Number);
     const nodo = {
       texto: a.text ?? "",

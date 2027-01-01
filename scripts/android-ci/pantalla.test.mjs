@@ -18,6 +18,12 @@ test("lee entidades, posición y descendientes", () => {
   assert.equal(p[0].dentro.length, 2);
 });
 
+test("lee un valor entre comillas simples, que lleva comillas dobles", () => {
+  const p = leerPantalla(`<hierarchy><node text='{&#10; "a": [1]}' class="android.widget.EditText" bounds="[1,2][30,40]" hint='"a"' /></hierarchy>`);
+  assert.equal(p.length, 1);
+  assert.deepEqual([p[0].texto, p[0].clase, p[0].x2], ['{\n "a": [1]}', "android.widget.EditText", 30]);
+});
+
 test("busca el texto entero sin mayúsculas y no una parte", () => {
   const p = pantalla(
     nodo({ text: "Importar copia", bounds: "[0,0][10,10]" }),
