@@ -16,6 +16,8 @@ import BackupPasswordModal from "@/components/forms/BackupPasswordModal";
 import { createBackup, saveBackupToFolder, shareBackup } from "@/backup/export";
 import { pickBackupFile, restoreBackup } from "@/backup/import";
 import { BackupError } from "@/backup/format";
+import { DEV_TOOLS } from "@/lib/dev-tools";
+import { seedDevData } from "@/db/seed";
 
 function OptionSelector<T extends string>({
   options, value, onChange, isDark,
@@ -162,6 +164,22 @@ export default function SettingsScreen() {
     }
   }
 
+  function onLoadSeed() {
+    Alert.alert(t.devLoadSeedConfirmTitle, t.devLoadSeedConfirmMsg, [
+      { text: t.cancel, style: "cancel" },
+      {
+        text: t.devLoadSeedConfirmBtn,
+        style: "destructive",
+        onPress: async () => {
+          await seedDevData();
+          router.replace("/");
+        },
+      },
+    ]);
+  }
+
+  const commit: unknown = Constants.expoConfig?.extra?.commit;
+
   return (
     <SafeAreaView className="flex-1 bg-zinc-50 dark:bg-zinc-950">
       <Stack.Screen options={{ title: t.settings, headerShown: true,
@@ -301,21 +319,27 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* DEV toggle */}
-        {__DEV__ && setIsPro && (
+        {/* Herramientas de prueba: con __DEV__ y en las APK de develop (src/lib/dev-tools.ts) */}
+        {DEV_TOOLS && (
           <View className="mx-4 mt-4 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-900 rounded-2xl p-4">
             <View className="flex-row items-center gap-2 mb-3">
               <Ionicons name="code-slash-outline" size={16} color={isDark ? "#fbbf24" : "#92400e"} />
-              <Text className="text-xs font-semibold text-amber-800 dark:text-amber-300">{t.devSimulatePro}</Text>
+              <Text className="text-xs font-semibold text-amber-800 dark:text-amber-300">{t.devTools}</Text>
             </View>
-            <View className="flex-row items-center justify-between">
-              <Text className="text-sm text-amber-700 dark:text-amber-400">isPro</Text>
-              <Switch
-                value={isPro}
-                onValueChange={setIsPro}
-                trackColor={{ false: "#d1d5db", true: "#2563eb" }}
-              />
-            </View>
+            {setIsPro && (
+              <View className="flex-row items-center justify-between mb-3">
+                <Text className="text-sm text-amber-700 dark:text-amber-400">{t.devSimulatePro}</Text>
+                <Switch
+                  value={isPro}
+                  onValueChange={setIsPro}
+                  trackColor={{ false: "#d1d5db", true: "#2563eb" }}
+                />
+              </View>
+            )}
+            <TouchableOpacity onPress={onLoadSeed} className="flex-row items-center gap-3">
+              <Ionicons name="refresh-outline" size={18} color={isDark ? "#fbbf24" : "#92400e"} />
+              <Text className="text-sm text-amber-700 dark:text-amber-400">{t.devLoadSeed}</Text>
+            </TouchableOpacity>
           </View>
         )}
 
@@ -327,7 +351,10 @@ export default function SettingsScreen() {
           <View className="px-4 py-4 gap-3">
             <View className="flex-row items-center justify-between">
               <Text className="text-sm text-slate-700 dark:text-slate-200">{t.version}</Text>
-              <Text className="text-sm text-slate-400 dark:text-slate-500">{Constants.expoConfig?.version}</Text>
+              <Text className="text-sm text-slate-400 dark:text-slate-500">
+                {Constants.expoConfig?.version}
+                {typeof commit === "string" && commit !== "" ? ` (${commit})` : ""}
+              </Text>
             </View>
             <TouchableOpacity
               onPress={() => Linking.openURL(PRIVACY_POLICY_URLS[lang])}

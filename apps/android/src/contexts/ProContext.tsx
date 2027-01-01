@@ -6,8 +6,9 @@
  * a Play es lo único que cambia el estado, que se guarda en AsyncStorage para
  * seguir con Pro sin conexión. La comprobación es solo en el móvil (ver
  * docs/tecnico.md).
- * En desarrollo, el interruptor de ajustes (setIsPro) fuerza el valor en
- * las dos variantes para poder probar los bloqueos.
+ * El interruptor de ajustes (setIsPro) fuerza el valor para poder probar los
+ * bloqueos: con __DEV__, en las dos variantes; en las APK de develop, solo en
+ * TripPlanner (DEV_PRO_TOGGLE, src/lib/dev-tools.ts).
  */
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Alert, AppState } from "react-native";
@@ -28,6 +29,7 @@ import {
   type ProductOrSubscription,
 } from "expo-iap";
 import { canEditEquipment } from "@/lib/pro-limits";
+import { DEV_PRO_TOGGLE } from "@/lib/dev-tools";
 import {
   Entitlement,
   entitlementFrom,
@@ -272,7 +274,7 @@ export function ProProvider({ children }: { children: React.ReactNode }) {
 
   const basePro = PRO_ALWAYS_ON || entitlement.isPro;
   const value: ProContextValue = {
-    isPro: __DEV__ && devOverride !== null ? devOverride : basePro,
+    isPro: DEV_PRO_TOGGLE && devOverride !== null ? devOverride : basePro,
     pending: !PRO_ALWAYS_ON && entitlement.pending,
     kind: PRO_ALWAYS_ON ? null : entitlement.kind,
     products,
@@ -281,7 +283,7 @@ export function ProProvider({ children }: { children: React.ReactNode }) {
     purchase,
     restore,
     manageSubscription,
-    setIsPro: __DEV__ ? setDevOverride : undefined,
+    setIsPro: DEV_PRO_TOGGLE ? setDevOverride : undefined,
   };
 
   return <ProContext.Provider value={value}>{children}</ProContext.Provider>;
