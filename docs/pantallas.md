@@ -224,6 +224,8 @@ APK de develop (`apps/android/src/lib/dev-tools.ts`); en las de `main` y las de 
   borran todos los viajes, inmersiones y equipo y no se puede deshacer, con "Cancelar" y "Borrar y
   cargar". Al confirmar, carga el dataset de prueba (p. ej. "Japón: Tokio y Kioto") y vuelve a la
   pantalla de inicio. Los datos se quedan al cerrar y volver a abrir la app.
+  Si la carga falla, sale la alerta "No se han podido cargar los datos de prueba" y vuelve igualmente
+  al inicio, que enseña lo que haya quedado: los datos anteriores pueden estar ya borrados.
 - Interruptor "DEV — Simular plan Pro": con `__DEV__`, en las dos variantes; en las APK de develop,
   solo en TripPlanner, donde sale activado porque allí Pro está siempre activo, y al apagarlo se ven
   los límites gratuitos (no deja crear un segundo viaje). La APK de Sub dev no lo lleva, para que no

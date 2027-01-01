@@ -171,7 +171,14 @@ export default function SettingsScreen() {
         text: t.devLoadSeedConfirmBtn,
         style: "destructive",
         onPress: async () => {
-          await seedDevData();
+          try {
+            await seedDevData();
+          } catch {
+            // seedDevData borra todo antes de sembrar: si una creación falla,
+            // la base queda a medias y Alert ignora la promesa rechazada.
+            Alert.alert(t.devLoadSeedError);
+          }
+          // También tras el error, para que el inicio relea lo que haya quedado.
           router.replace("/");
         },
       },

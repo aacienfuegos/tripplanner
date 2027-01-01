@@ -595,9 +595,16 @@ la de `keytool`. La referencia es la del gestor, no la de las notas de la releas
 documento: quien pueda cambiar la release (cualquiera con `contents: write`, también la App de los
 agentes) puede cambiar las notas, y `docs/` no tiene dueño en `CODEOWNERS`.
 
+La huella de la clave actual, para consulta, es:
+
+```
+900fcd16dfb65801537405e235fedef5869ba1421c1b4198bfe8a67273ce1da1
+```
+
 **Si la clave se pierde o se filtra**: se genera otra con el paso 0 (sustituyendo los dos secretos),
-y cada app instalada hay que desinstalarla antes de instalar la nueva, lo que borra sus datos
-locales (antes, "Exportar copia" en Ajustes). No hay rotación automática.
+se cambia la huella de este documento y cada app instalada hay que desinstalarla antes de instalar
+la nueva, lo que borra sus datos locales (antes, "Exportar copia" en Ajustes). No hay rotación
+automática.
 
 #### Seguridad de la firma
 
