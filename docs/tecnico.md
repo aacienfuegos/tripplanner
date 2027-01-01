@@ -351,7 +351,8 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   (`08-consentimiento`), la importación del logbook desde la web y que la web responda mientras lee un
   fichero hostil (`09-importar-logbook`, también contra la imagen) y conectar un programa,
   sincronizar, las carreras contra PostgreSQL, lo pendiente en los dos idiomas y 500 inmersiones en
-  menos de un minuto (`10-sincronizar-logbook`). `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
+  menos de un minuto (`10-sincronizar-logbook`) y las sugerencias de agentes en la ficha del viaje,
+  también a 390 px en los dos idiomas (`11-sugerencias`). `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
   `PENDING` la firma `e2e/support/auth.ts` con el `AUTH_SECRET` del servidor de la prueba.
 - El consentimiento exige un `AUTH_URL` https, así que `playwright.config.ts` arranca además el mismo
   build en el puerto 3100 con `AUTH_URL=https://localhost:3100`; se visita por http. Lo usan

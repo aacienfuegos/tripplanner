@@ -151,8 +151,8 @@ los que se creen después) y los permisos marcados.
   mantenimiento: el agente recibe qué tiene vinculado. No hay forma de borrar un viaje ni una
   inmersión.
 - Sugerir alojamientos y actividades sin añadirlos: esperan en el bloque "Sugerencias de agentes"
-  de su pantalla en el viaje, fuera del mapa, la cronología y los gastos, hasta que el usuario las
-  acepta (pasan a ser un alojamiento o una actividad normal, con su punto en el mapa y la marca
+  de su pantalla en el viaje y, marcadas como sugerencia, en la cronología de la ficha, que avisa
+  de cuántas hay. Quedan fuera del mapa y los gastos hasta que el usuario las acepta (pasan a ser un alojamiento o una actividad normal, con su punto en el mapa y la marca
   "Añadido por") o las descarta. El agente ve en qué estado está cada una. Cada conexión puede
   tener como mucho 50 pendientes en un viaje: con esas, no sugiere más hasta que el usuario
   resuelva alguna.

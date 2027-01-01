@@ -978,8 +978,12 @@ export const es = {
   agentsEntityEquipmentService: "Mantenimiento de equipo",
   agentsEntityCertification: "Certificación",
   agentsSuggestionsTitle: "Sugerencias de agentes",
-  agentsSuggestionsIntro: "Propuestas de tus agentes. No salen en el mapa, la cronología ni los gastos hasta que las aceptes.",
+  agentsSuggestionsIntro: "Propuestas de tus agentes. Hasta que las aceptes, en la cronología salen como sugerencia y no cuentan en el mapa ni en los gastos.",
   agentsSuggestionsMore: "Hay más sugerencias pendientes: salen aquí al aceptar o descartar estas.",
+  agentsSuggestionsPending: (n: number) =>
+    n === 1 ? "1 sugerencia de agentes pendiente" : `${n} sugerencias de agentes pendientes`,
+  agentsSuggestionsOutside: "Sugerencias fuera de las fechas del viaje",
+  agentsSuggestionTag: "Sugerencia",
   agentsSuggestionBy: "Sugerido por {name}",
   agentsSuggestionAccept: "Aceptar",
   agentsSuggestionDismiss: "Descartar",

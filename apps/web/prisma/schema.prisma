@@ -850,8 +850,8 @@ enum AgentSuggestionStatus {
 }
 
 // What an agent proposes for a trip without adding it: it waits here, out of
-// the map, the timeline and the expenses, until the user accepts it (resultId
-// is then the element created) or dismisses it.
+// the map and the expenses and marked as a suggestion on the timeline, until the
+// user accepts it (resultId is then the element created) or dismisses it.
 model AgentSuggestion {
   id         String                @id @default(cuid())
   tripId     String
