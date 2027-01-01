@@ -44,7 +44,7 @@ El layout `apps/web/src/app/(app)/layout.tsx` redirige antes de pintar nada: sin
 | `/dashboard` | `dashboard/page.tsx` | Barra, logo | Ver el viaje en curso o el próximo, próximos vuelos y alojamientos; crear viaje |
 | `/trips` | `trips/page.tsx` | Barra | Listar viajes; crear viaje |
 | `/trips/new` | `trips/new/page.tsx` | Botón de `/trips` y `/dashboard` | Crear viaje |
-| `/trips/[tripId]` | `trips/[tripId]/page.tsx` | Lista de viajes, panel de inicio, miga de pan | Ver cabecera, cuenta atrás, resumen y cronología; importar con IA; ir a editar |
+| `/trips/[tripId]` | `trips/[tripId]/page.tsx` | Lista de viajes, panel de inicio, miga de pan | Ver cabecera, aviso de sugerencias de agentes pendientes si las hay, cuenta atrás, resumen y cronología, con las sugerencias en su día; aceptarlas o descartarlas; importar con IA; ir a editar |
 | `/trips/[tripId]/edit` | `trips/[tripId]/edit/page.tsx` | Botón Editar de la ficha | Editar o borrar el viaje (con confirmación; vuelve a `/trips`) |
 | `/trips/[tripId]/flights` | `trips/[tripId]/flights/page.tsx` | Navegación del viaje | CRUD de vuelos |
 | `/trips/[tripId]/accommodations` | `trips/[tripId]/accommodations/page.tsx` | Navegación del viaje | CRUD de alojamientos; encima, "Sugerencias de agentes" si hay pendientes |
@@ -81,8 +81,18 @@ sugerencias pendientes de ese tipo. Cada tarjeta trae los datos de la sugerencia
 "Aceptar" y "Descartar", con un toast de `sonner` al terminar. Aceptarla la convierte en un
 alojamiento o una actividad de la lista, con la marca "Añadido por"; descartarla la quita del
 bloque. Enseña las 20 más antiguas y, si hay más, una línea que lo dice: salen al resolver
-estas. Las sugerencias no salen en el mapa, la cronología, los gastos, el panel ni los contadores
-de la navegación del viaje.
+estas. Las sugerencias no salen en el mapa, los gastos, el panel ni los contadores de la navegación
+del viaje.
+
+En la ficha del viaje, un aviso bajo la cabecera dice cuántas hay pendientes, todas, y enlaza cada
+tipo a su sección. En la cronología, cada una sale en el día en que quedará si se acepta, con borde
+discontinuo y la etiqueta "Sugerencia": un alojamiento, el día de entrada y el de salida, con las
+fechas y las noches en las dos filas; una actividad sin fecha, en "Sin fecha asignada"; y lo que cae
+fuera de las fechas del viaje, en "Sugerencias fuera de las fechas del viaje", al final. Un
+alojamiento va a ese grupo solo si no cae dentro ni la entrada ni la salida. Pulsar la fila abre su
+ficha en un diálogo, con las notas enteras y "Aceptar" y "Descartar"; si la acción falla, el diálogo
+sigue abierto. Una sugerencia con datos no válidos cuenta en el aviso, pero solo sale en su sección,
+donde se descarta. Sin pendientes, la ficha no cambia.
 
 En `/dives`, el bloque "Pendiente de Diving Log" (`apps/web/src/components/dives/pending-imports.tsx`)
 sale encima de las pestañas solo si una sincronización ha dejado algo por decidir. Cada tarjeta dice a

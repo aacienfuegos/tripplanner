@@ -18,6 +18,8 @@ import { ImportTrigger } from "@/components/import/ImportTrigger";
 import { getT } from "@/lib/locale";
 import { getAgentLabels } from "@/lib/agent-labels";
 import { AgentBadge, AgentLabelsProvider } from "@/components/agents/agent-badge";
+import { SuggestionRow, SuggestionsNotice } from "@/components/agents/agent-suggestions";
+import { getTripSuggestions, type TimelineSuggestion } from "@/lib/suggestion-items";
 import { formatCurrency } from "@/lib/currency";
 import type { Flight, Accommodation, Activity } from "@prisma/client";
 
@@ -26,7 +28,8 @@ import type { Flight, Accommodation, Activity } from "@prisma/client";
 type FlightEvent    = { type: "flight";        role: "departure" | "arrival"; data: Flight };
 type AccomEvent     = { type: "accommodation"; role: "checkin"   | "checkout"; data: Accommodation };
 type ActivityEvent  = { type: "activity";      data: Activity };
-type DayEvent       = FlightEvent | AccomEvent | ActivityEvent;
+type SuggestionEvent = { type: "suggestion"; data: TimelineSuggestion };
+type DayEvent       = FlightEvent | AccomEvent | ActivityEvent | SuggestionEvent;
 
 type TimelineDay = {
   date: Date;
@@ -40,6 +43,7 @@ type TimelineDay = {
 function eventTime(e: DayEvent): Date {
   if (e.type === "flight")        return (e.role === "departure" ? e.data.departureAt : e.data.arrivalAt) ?? new Date(0);
   if (e.type === "accommodation") return e.data.checkIn ?? new Date(0);
+  if (e.type === "suggestion")    return e.data.at;
   return e.data.scheduledAt ?? new Date(0);
 }
 
@@ -86,8 +90,12 @@ export default async function TripDetailPage({ params }: { params: Promise<{ tri
   const tripEnd   = startOfDay(trip.endDate);
   const totalDays = differenceInDays(tripEnd, tripStart) + 1;
 
-  const days: TimelineDay[] = Array.from({ length: totalDays }, (_, i) => {
-    const date = addDays(tripStart, i);
+  const dates     = Array.from({ length: totalDays }, (_, i) => addDays(tripStart, i));
+
+  // Only for the notice and the timeline: pending suggestions don't count anywhere else.
+  const suggestions = await getTripSuggestions(trip.userId, trip.id, dates, t, trip.currency);
+
+  const days: TimelineDay[] = dates.map((date, i) => {
     const events: DayEvent[] = [];
 
     for (const f of trip.flights) {
@@ -106,6 +114,8 @@ export default async function TripDetailPage({ params }: { params: Promise<{ tri
       if (act.scheduledAt && isSameDay(act.scheduledAt, date))
         events.push({ type: "activity", data: act });
     }
+
+    for (const s of suggestions.days[i]) events.push({ type: "suggestion", data: s });
 
     events.sort((a, b) => eventTime(a).getTime() - eventTime(b).getTime());
 
@@ -224,6 +234,12 @@ export default async function TripDetailPage({ params }: { params: Promise<{ tri
           </div>
         )}
       </div>
+
+      <SuggestionsNotice
+        tripId={trip.id}
+        accommodations={suggestions.accommodations}
+        activities={suggestions.activities}
+      />
 
       {/* ── Quick stats ─────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -436,7 +452,7 @@ export default async function TripDetailPage({ params }: { params: Promise<{ tri
 
                   <div className="space-y-1">
                     {day.events.map((event, ei) => (
-                      <EventRow key={ei} event={event} tripId={trip.id} t={t} />
+                      <EventRow key={event.type === "suggestion" ? event.data.key : ei} event={event} tripId={trip.id} t={t} />
                     ))}
                   </div>
                 </div>
@@ -446,12 +462,27 @@ export default async function TripDetailPage({ params }: { params: Promise<{ tri
         </div>
 
         {/* Undated activities */}
-        {undatedActivities.length > 0 && (
+        {undatedActivities.length + suggestions.undated.length > 0 && (
           <div className="mt-2 p-3 border border-dashed rounded-lg">
             <p className="text-xs font-medium text-muted-foreground mb-2">{t.undatedActivities}</p>
             <div className="space-y-1">
               {undatedActivities.map((act) => (
                 <EventRow key={act.id} event={{ type: "activity", data: act }} tripId={trip.id} t={t} />
+              ))}
+              {suggestions.undated.map((s) => (
+                <SuggestionRow key={s.key} tripId={trip.id} row={s} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Suggestions outside the trip dates */}
+        {suggestions.outside.length > 0 && (
+          <div className="mt-2 p-3 border border-dashed rounded-lg">
+            <p className="text-xs font-medium text-muted-foreground mb-2">{t.agentsSuggestionsOutside}</p>
+            <div className="space-y-1">
+              {suggestions.outside.map((s) => (
+                <SuggestionRow key={s.key} tripId={trip.id} row={s} />
               ))}
             </div>
           </div>
@@ -476,6 +507,8 @@ const ACTIVITY_ICONS: Record<string, React.ElementType> = {
 };
 
 function EventRow({ event, tripId, t }: { event: DayEvent; tripId: string; t: WebTKeys }) {
+  if (event.type === "suggestion") return <SuggestionRow tripId={tripId} row={event.data} />;
+
   const href =
     event.type === "flight"        ? `/trips/${tripId}/flights#${event.data.id}` :
     event.type === "accommodation" ? `/trips/${tripId}/accommodations#${event.data.id}` :

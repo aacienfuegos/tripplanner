@@ -18,16 +18,22 @@ import { activityData } from "@/lib/services/activities";
 import type { Page } from "@/lib/services/trip-reads";
 
 // What an agent with trips:suggest proposes for a trip. A suggestion lives in
-// its own table, so it isn't on the map, the timeline, the expenses or the
-// counters until the user accepts it. Accepting and dismissing are conditioned
-// on the suggestion still being pending and on a trip of the user, in the same
-// write: of two at once only one gets through, and an id from someone else
-// changes nothing.
+// its own table, so it isn't on the map, the expenses or the counters until the
+// user accepts it; the trip's page shows it on the timeline, marked as a
+// suggestion. Accepting and dismissing are conditioned on the suggestion still
+// being pending and on a trip of the user, in the same write: of two at once
+// only one gets through, and an id from someone else changes nothing.
 
 type AgentActor = Extract<Actor, { kind: "agent" }>;
 
 const SECTION = { ACCOMMODATION: "accommodations", ACTIVITY: "activities" } as const;
 const ENTITY = { ACCOMMODATION: "Accommodation", ACTIVITY: "Activity" } as const;
+
+// The trip's page shows the pending ones of both kinds.
+function revalidateSuggestions(tripId: string, ...kinds: AgentSuggestionKind[]) {
+  revalidatePath(`/trips/${tripId}`);
+  for (const kind of kinds) revalidatePath(`/trips/${tripId}/${SECTION[kind]}`);
+}
 
 export const PENDING_LIMIT = 50;
 export const PENDING_SHOWN = 20;
@@ -54,7 +60,7 @@ async function suggest(actor: AgentActor, tripId: string, kind: AgentSuggestionK
     });
     return created;
   });
-  revalidatePath(`/trips/${tripId}/${SECTION[kind]}`);
+  revalidateSuggestions(tripId, kind);
   return suggestion;
 }
 
@@ -85,27 +91,43 @@ export async function listSuggestions(actor: AgentActor, { tripId, cursor, limit
   });
 }
 
-// For the trip's page: the first PENDING_SHOWN pending of one kind, with the
-// name of the connection that suggested it, and whether there are more.
-export async function listPendingSuggestions(
-  userId: string,
-  tripId: string,
-  kind: AgentSuggestionKind,
-): Promise<{ suggestions: (AgentSuggestion & { grantName: string | null })[]; more: boolean }> {
-  const found = await prisma.agentSuggestion.findMany({
-    where: { tripId, kind, status: "PENDING", trip: { userId } },
-    orderBy: { createdAt: "asc" },
-    take: PENDING_SHOWN + 1,
-  });
-  const more = found.length > PENDING_SHOWN;
-  const suggestions = found.slice(0, PENDING_SHOWN);
-  if (suggestions.length === 0) return { suggestions: [], more };
+export type PendingSuggestion = AgentSuggestion & { grantName: string | null };
+
+// With the name of the connection that suggested each one.
+async function withGrantNames(userId: string, suggestions: AgentSuggestion[]): Promise<PendingSuggestion[]> {
+  if (suggestions.length === 0) return [];
   const grants = await prisma.agentGrant.findMany({
     where: { id: { in: [...new Set(suggestions.map((s) => s.grantId))] }, userId },
     select: { id: true, name: true },
   });
   const names = new Map(grants.map((grant) => [grant.id, grant.name]));
-  return { suggestions: suggestions.map((s) => ({ ...s, grantName: names.get(s.grantId) ?? null })), more };
+  return suggestions.map((s) => ({ ...s, grantName: names.get(s.grantId) ?? null }));
+}
+
+// For a section of the trip: the first PENDING_SHOWN pending of its kind, and
+// whether there are more.
+export async function listPendingSuggestions(
+  userId: string,
+  tripId: string,
+  kind: AgentSuggestionKind,
+): Promise<{ suggestions: PendingSuggestion[]; more: boolean }> {
+  const found = await prisma.agentSuggestion.findMany({
+    where: { tripId, kind, status: "PENDING", trip: { userId } },
+    orderBy: { createdAt: "asc" },
+    take: PENDING_SHOWN + 1,
+  });
+  const suggestions = await withGrantNames(userId, found.slice(0, PENDING_SHOWN));
+  return { suggestions, more: found.length > PENDING_SHOWN };
+}
+
+// For the trip's page: every pending one, of both kinds. It has no cap of its
+// own because each connection keeps at most PENDING_LIMIT in a trip.
+export async function listTripPendingSuggestions(userId: string, tripId: string): Promise<PendingSuggestion[]> {
+  const found = await prisma.agentSuggestion.findMany({
+    where: { tripId, status: "PENDING", trip: { userId } },
+    orderBy: { createdAt: "asc" },
+  });
+  return withGrantNames(userId, found);
 }
 
 const pendingOf = (actor: Actor, tripId: string, id: string) => ({
@@ -140,7 +162,7 @@ export async function acceptSuggestion(actor: Actor, tripId: string, id: string)
 
   if (accommodation) void geocodeAccommodation(suggestion.id);
   if (activity) void geocodeActivity(suggestion.id);
-  revalidatePath(`/trips/${tripId}/${SECTION[suggestion.kind]}`);
+  revalidateSuggestions(tripId, suggestion.kind);
 }
 
 export async function dismissSuggestion(actor: Actor, tripId: string, id: string) {
@@ -150,6 +172,5 @@ export async function dismissSuggestion(actor: Actor, tripId: string, id: string
     data: { status: "DISMISSED", resolvedAt: new Date() },
   });
   if (count !== 1) throw new NotFoundError("Suggestion");
-  revalidatePath(`/trips/${tripId}/accommodations`);
-  revalidatePath(`/trips/${tripId}/activities`);
+  revalidateSuggestions(tripId, "ACCOMMODATION", "ACTIVITY");
 }

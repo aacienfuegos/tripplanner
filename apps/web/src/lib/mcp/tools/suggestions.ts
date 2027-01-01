@@ -6,7 +6,7 @@ import { PENDING_LIMIT, listSuggestions, suggestAccommodation, suggestActivity }
 import { CREATE, PAGE, READ, defineTool, idInput, listOutput, page, pageInput, recordOutput } from "@/lib/mcp/tool";
 
 const WAITS =
-  `It isn't added to the trip: it waits in the trip's agent suggestions, off the map, the timeline and the expenses, until the user accepts it (it then becomes a normal one) or dismisses it. list_suggestions gives its status. At most ${PENDING_LIMIT} pending per connection in a trip: past that, the error limit and nothing is suggested until the user resolves some.`;
+  `It isn't added to the trip: it waits in the trip's agent suggestions, off the map and the expenses and marked as a suggestion on the trip's timeline, until the user accepts it (it then becomes a normal one) or dismisses it. list_suggestions gives its status. At most ${PENDING_LIMIT} pending per connection in a trip: past that, the error limit and nothing is suggested until the user resolves some.`;
 
 const suggestionOutput = (s: AgentSuggestion) => ({
   id: s.id,

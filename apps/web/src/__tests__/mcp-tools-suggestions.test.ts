@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { revalidatePath } from "next/cache";
 import { geocodeAccommodation, geocodeActivity } from "@/lib/geocode-items";
 import {
   PENDING_LIMIT,
@@ -7,6 +8,7 @@ import {
   acceptSuggestion,
   dismissSuggestion,
   listPendingSuggestions,
+  listTripPendingSuggestions,
 } from "@/lib/services/suggestions";
 import { getAgentLabels } from "@/lib/agent-labels";
 import { NotFoundError } from "@/lib/services/errors";
@@ -237,6 +239,38 @@ describe.each([
     await dismissSuggestion(webActorOf(me), `trip-${me}`, ids[0]);
     expect(await listPendingSuggestions(me, `trip-${me}`, "ACTIVITY")).toMatchObject({ more: false });
     expect(await listPendingSuggestions(me, `trip-${me}`, "ACCOMMODATION")).toEqual({ suggestions: [], more: false });
+  });
+
+  it("the trip's page gets every pending one of both kinds, with who suggested it, and none of the other user's", async () => {
+    fakeServiceDb.rows("agentGrant").push({ id: `grant-${me}`, userId: me, name: `Agente de ${me}` });
+    const activities = stored(me, PENDING_SHOWN + 5);
+    const hotels = stored(me, 2, { kind: "ACCOMMODATION", payload: hotel, createdAt: new Date(2026, 0, 2) });
+    stored(me, 1, { status: "DISMISSED", resolvedAt: new Date() });
+    stored(me, 1, { tripId: `trip-${me}-2` });
+    stored(other, 3);
+
+    const pending = await listTripPendingSuggestions(me, `trip-${me}`);
+    expect(pending.map((s) => s.id)).toEqual([...activities, ...hotels]);
+    expect(pending.every((s) => s.grantName === `Agente de ${me}`)).toBe(true);
+    expect(await listTripPendingSuggestions(me, `trip-${other}`)).toEqual([]);
+  });
+
+  it("suggesting, accepting and dismissing refresh the trip's page and the section", async () => {
+    const refreshed = () => {
+      const paths = vi.mocked(revalidatePath).mock.calls.map(([path]) => path);
+      vi.mocked(revalidatePath).mockClear();
+      return paths;
+    };
+    const page = `/trips/trip-${me}`;
+    const kept = await suggested(me, "suggest_accommodation", hotel);
+    expect(refreshed()).toEqual([page, `${page}/accommodations`]);
+    const dropped = await suggested(me, "suggest_activity", dinner);
+    expect(refreshed()).toEqual([page, `${page}/activities`]);
+
+    await acceptSuggestion(webActorOf(me), `trip-${me}`, kept);
+    expect(refreshed()).toEqual([page, `${page}/accommodations`]);
+    await dismissSuggestion(webActorOf(me), `trip-${me}`, dropped);
+    expect(refreshed()).toEqual([page, `${page}/accommodations`, `${page}/activities`]);
   });
 
   it("list_suggestions gives only the connection's, in the trips it reaches and of its user (Filtros de propiedad)", async () => {

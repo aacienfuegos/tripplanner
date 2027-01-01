@@ -108,7 +108,11 @@ del viaje a una variante de `Badge`, y `apps/web/src/components/agents/agent-bad
 de agente: un `Badge` `outline` con el icono `Bot` de lucide y "Añadido por <nombre>", "Editado
 por <nombre>" o, si el registro de 90 días ya no dice qué hizo, "Por <nombre>". La página resuelve
 los nombres y los da con `AgentLabelsProvider`; cada lista pone `<AgentBadge id={…} />` junto al
-nombre del elemento, que no pinta nada si no lo marcó un agente.
+nombre del elemento, que no pinta nada si no lo marcó un agente. Lo que un agente sugiere y aún no
+está en el viaje va con borde discontinuo (`border-dashed`) y sin fondo de color: en la cronología,
+la fila de sugerencia (`SuggestionRow`, en `apps/web/src/components/agents/agent-suggestions.tsx`)
+lleva además un `Badge` `outline` "Sugerencia", visible también en móvil, para no depender del color
+ni del borde.
 
 ### Iconos
 
