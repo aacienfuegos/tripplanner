@@ -31,6 +31,7 @@ export function leerPantalla(xml) {
       paquete: a.package ?? "",
       pulsable: a.clickable === "true",
       activo: a.enabled !== "false",
+      activado: a.checked === "true",
       x1, y1, x2, y2,
       x: Math.round((x1 + x2) / 2),
       y: Math.round((y1 + y2) / 2),
@@ -117,6 +118,63 @@ export function pestana(nodos, patron) {
     .filter((n) => n.y > alto * 0.85)
     .sort((a, b) => b.y - a.y)[0];
 }
+
+const tieneLetras = (texto) => /\p{L}/u.test(texto);
+const unEspacio = (s) => s.trim().replace(/\s+/g, " ");
+
+// Lo que se ve de la lista del equipaje, de arriba abajo: grupos (una maleta,
+// con su progreso, o un título en mayúsculas) y objetos. Una marca, de metido o
+// de seleccionado, es un icono: un carácter de uso privado dentro de la fila.
+export function listaDeEquipaje(nodos) {
+  const ancho = Math.max(0, ...nodos.map((n) => n.x2));
+  const entradas = [];
+  const textos = nodos.filter((n) => visible(n) && !n.boton && tieneLetras(n.texto));
+  const deMaleta = new Set();
+
+  for (const progreso of nodos.filter((n) => visible(n) && /^\d+\/\d+$/.test(n.texto))) {
+    const titulo = textos.find((n) => n.x2 <= progreso.x1 + 5 && n.y1 < progreso.y2 && n.y2 > progreso.y1);
+    if (!titulo) continue;
+    const detalle = textos
+      .filter((n) => n !== titulo && n.y1 >= titulo.y2 - 5 && n.y1 < titulo.y2 + 60 && n.x1 < ancho * 0.5)
+      .sort((a, b) => a.y1 - b.y1)[0];
+    deMaleta.add(titulo).add(detalle);
+    entradas.push({ grupo: titulo.texto, progreso: progreso.texto, detalle: detalle && unEspacio(detalle.texto), nodo: titulo });
+  }
+  for (const n of textos) {
+    if (!deMaleta.has(n) && n.texto === n.texto.toUpperCase()) entradas.push({ grupo: n.texto, nodo: n });
+  }
+  for (const fila of nodos.filter((n) => visible(n) && n.pulsable && !n.clase.endsWith("EditText") && n.x2 - n.x1 > ancho * 0.8)) {
+    const [nombre, maleta] = fila.dentro.filter((n) => visible(n) && tieneLetras(n.texto));
+    if (!nombre) continue;
+    entradas.push({
+      objeto: unEspacio(nombre.texto),
+      maleta: maleta?.texto,
+      marcado: fila.dentro.some((n) => visible(n) && n.texto !== "" && !conLetras(n)),
+      casilla: fila.dentro.find((n) => visible(n) && n.pulsable),
+      nodo: fila,
+    });
+  }
+  return entradas.sort((a, b) => a.nodo.y1 - b.nodo.y1);
+}
+
+// Añade a lo leído lo que enseña la pantalla siguiente, que repite una parte.
+// Una fila cortada por el borde se completa cuando se ve entera.
+export function unirListas(leidas, nuevas) {
+  const clave = (e) => e.grupo !== undefined ? `grupo ${e.grupo}` : `objeto ${e.objeto}`;
+  const todas = new Map(leidas.map((e) => [clave(e), e]));
+  for (const e of nuevas) {
+    const antes = todas.get(clave(e));
+    todas.set(clave(e), antes
+      ? { ...antes, detalle: antes.detalle ?? e.detalle, maleta: antes.maleta ?? e.maleta, marcado: antes.marcado || e.marcado }
+      : e);
+  }
+  return [...todas.values()];
+}
+
+// Una línea por entrada, para comparar y para que el error se entienda.
+export const lineasDeLista = (entradas) => entradas.map((e) => e.grupo !== undefined
+  ? ["#", e.grupo, e.detalle && `| ${e.detalle}`, e.progreso && `| ${e.progreso}`].filter(Boolean).join(" ")
+  : [e.marcado ? "[x]" : "[ ]", e.objeto, e.maleta && `(${e.maleta})`].filter(Boolean).join(" "));
 
 // Fallos de la app en un logcat con formato threadtime. Los de otros procesos
 // del emulador no cuentan.

@@ -1,6 +1,6 @@
 // Maneja el emulador con adb: pantalla, pulsaciones, logcat y capturas.
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as esperar } from "node:timers/promises";
 import { buscar, campo, fallosDeLaApp, leerPantalla, porId, puntoDePulsacion, tapado } from "./pantalla.mjs";
@@ -28,7 +28,7 @@ export class Movil {
   }
 
   // La orden la interpreta el shell del móvil: aquí solo entran literales de
-  // prueba.mjs, nunca texto leído de la pantalla.
+  // prueba.mjs y equipaje.mjs, nunca texto leído de la pantalla.
   shell(orden, opciones) {
     return this.adb(["shell", orden], opciones).toString().replaceAll("\r", "").trim();
   }
@@ -220,24 +220,70 @@ export class Movil {
     throw new Error(`No aparece al bajar: ${patron}`);
   }
 
+  // Desliza el dedo en vertical por el centro. Las alturas, de 0 a 1.
+  async deslizar(p, desde, hasta) {
+    const [ancho, alto] = [Math.max(...p.map((n) => n.x2)), Math.max(...p.map((n) => n.y2))];
+    this.shell(`input swipe ${ancho >> 1} ${Math.round(alto * desde)} ${ancho >> 1} ${Math.round(alto * hasta)} 700`);
+    await esperar(700);
+  }
+
+  async mantenerPulsado(patron, segundos) {
+    const punto = puntoDePulsacion(await this.ver(patron, segundos), this.inicioBarra);
+    if (!punto) throw new Error(`Tapado por la barra de navegación: ${patron}`);
+    this.shell(`input swipe ${punto.x} ${punto.y} ${punto.x} ${punto.y} 1200`);
+  }
+
   // Escribe y comprueba lo que ha quedado: con campos controlados, React Native
   // puede perder una tecla si el emulador va justo.
-  async escribir(etiqueta, texto) {
-    if (!/^[A-Za-z0-9 ]+$/.test(texto)) throw new Error(`Texto no admitido: ${texto}`);
-    const mirar = () => this.hasta(`el campo "${etiqueta}"`, (p) => campo(p, etiqueta));
+  escribir(etiqueta, texto, opciones) {
+    return this.escribirEn(`el campo "${etiqueta}"`, (p) => campo(p, etiqueta), texto, opciones);
+  }
+
+  // Con borrar, sustituye lo que hubiera en el campo.
+  async escribirEn(descripcion, localizar, texto, { borrar = false } = {}) {
+    // Va entre comillas simples en el shell del móvil: ni comillas simples ni %.
+    if (!/^[A-Za-z0-9 .,:{}[\]"-]+$/.test(texto)) throw new Error(`Texto no admitido: ${texto}`);
+    const mirar = () => this.hasta(descripcion, localizar);
     for (let intento = 0; intento < 3; intento += 1) {
-      this.pulsarNodo(await mirar());
+      const antes = await mirar();
+      this.pulsarNodo(antes);
       await esperar(500);
-      if (intento > 0) {
-        this.shell("input keyevent KEYCODE_MOVE_END");
-        this.shell(`input keyevent ${Array(texto.length + 5).fill("KEYCODE_DEL").join(" ")}`);
+      if (borrar || intento > 0) {
+        // Hacia los dos lados: en un campo de varias líneas, el cursor puede
+        // quedar en medio.
+        const teclas = Math.max(texto.length, antes.texto.length) + 5;
+        for (const tecla of ["KEYCODE_DEL", "KEYCODE_FORWARD_DEL"]) {
+          this.shell(`input keyevent ${Array(teclas).fill(tecla).join(" ")}`);
+        }
       }
-      this.shell(`input text ${texto.replaceAll(" ", "%s")}`);
+      this.shell(`input text '${texto.replaceAll(" ", "%s")}'`);
       await esperar(500);
       const leido = (await mirar()).texto;
       if (leido === texto || /^[•*]+$/.test(leido) && leido.length === texto.length) return;
     }
-    throw new Error(`No se ha podido escribir en "${etiqueta}"`);
+    throw new Error(`No se ha podido escribir en ${descripcion}`);
+  }
+
+  // Copia la base de la app, con lo último escrito, que puede seguir en el WAL.
+  // Devuelve la ruta de la copia.
+  traerBase() {
+    const origen = `/data/data/${this.paquete}/files/SQLite`;
+    const copia = join(process.env.RUNNER_TEMP ?? "/tmp", `android-ci-${this.paquete}.db`);
+    for (const sufijo of ["", "-wal", "-shm"]) rmSync(`${copia}${sufijo}`, { force: true });
+    this.adb(["pull", `${origen}/tripplanner.db`, copia]);
+    if (this.shell(`ls ${origen}`).split("\n").includes("tripplanner.db-wal")) {
+      this.adb(["pull", `${origen}/tripplanner.db-wal`, `${copia}-wal`]);
+    }
+    return copia;
+  }
+
+  // Con la app parada. Se escribe dentro del fichero que ya hay, para que
+  // conserve su dueño y su etiqueta de SELinux.
+  llevarBase(copia) {
+    const destino = `/data/data/${this.paquete}/files/SQLite/tripplanner.db`;
+    const temporal = "/data/local/tmp/android-ci.db";
+    this.adb(["push", copia, temporal]);
+    this.shell(`cat ${temporal} > ${destino} && rm -f ${destino}-wal ${destino}-shm ${temporal}`);
   }
 
   // Sin animación de por medio: hay que abrir la app después.

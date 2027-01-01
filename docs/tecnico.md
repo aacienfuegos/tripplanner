@@ -402,6 +402,13 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   inmersión, el de importar con IA, el mapa, los ajustes y los enlaces `tripplanner://` o `sub://`. En
   `dive-public`, también las pestañas de buceo y `/pro` sin Google Play; en `full`, la copia de
   seguridad: guardar, importar tras borrar los datos, compartir e importar una copia hecha con la base.
+- `equipaje.mjs`: los pasos "Equipaje" de `prueba.mjs`, al final y en las dos variantes. Crear, editar
+  y borrar maletas y objetos, las dos vistas, la lista predeterminada, importar con IA, la selección
+  múltiple, la búsqueda y el filtro, desmarcar, copiar de otro viaje, compartir, el peso en kg y en lb
+  y que al borrar el viaje no queden maletas. Cada paso escribe sus viajes ("Equipaje …") en la base
+  con la app parada, los maneja desde la pantalla y compara la lista entera y la base con lo esperado.
+  Los viajes no se crean desde la app porque Sub, sin Pro, solo deja uno. No cubre los textos en
+  inglés ni que lo que había antes de la versión 9 de la base siga en "Sin maleta".
 - Qué la pone en rojo: un texto esperado que no aparece, el proceso de la app que se cierra, un
   `FATAL EXCEPTION`, un fallo nativo o un ANR de la app, y cualquier error de `ReactNativeJS` en
   `logcat`. Si falla un paso que abre la app desde cero, los demás se prueban igual y el job acaba en

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { botonAnadir, buscar, campo, fallosDeLaApp, iconosDeCabecera, leerPantalla, pestana, porId, puntoDePulsacion, tapado } from "./pantalla.mjs";
+import { botonAnadir, buscar, campo, fallosDeLaApp, iconosDeCabecera, leerPantalla, lineasDeLista, listaDeEquipaje, pestana, porId, puntoDePulsacion, tapado, unirListas } from "./pantalla.mjs";
 
 const nodo = (a, dentro = "") => {
   const todo = { text: "", "resource-id": "", class: "android.view.View", "content-desc": "", clickable: "false", enabled: "true", ...a };
@@ -95,4 +95,38 @@ test("ordena los iconos de la cabecera y deja fuera los botones con texto", () =
     nodo({ text: "Ajustes", bounds: "[700,100][760,160]", clickable: "true" }),
     icono("[900,2000][1040,2140]"));
   assert.deepEqual(iconosDeCabecera(p).map((n) => n.x), [810, 910, 1010]);
+});
+
+// Filas como las de packing.tsx: la casilla solo lleva el icono si está metido.
+const fila = (y, nombre, { metido, maleta } = {}) => nodo({ clickable: "true", bounds: `[42,${y}][1038,${y + 130}]` },
+  nodo({ clickable: "true", bounds: `[90,${y + 40}][142,${y + 92}]` }, metido ? nodo({ text: "\uf121", bounds: `[100,${y + 50}][130,${y + 80}]` }) : "") +
+  nodo({ text: nombre, bounds: `[170,${y + 20}][900,${y + 70}]` }) +
+  (maleta ? nodo({ text: maleta, bounds: `[170,${y + 75}][900,${y + 110}]` }) : ""));
+const maletaVista = (y, nombre, detalle, progreso) =>
+  nodo({ text: "\uf122", bounds: `[50,${y}][90,${y + 42}]` }) +
+  nodo({ text: nombre, bounds: `[110,${y}][900,${y + 60}]` }) +
+  nodo({ text: progreso, bounds: `[960,${y + 5}][1030,${y + 50}]` }) +
+  nodo({ text: detalle, bounds: `[50,${y + 65}][500,${y + 105}]` }) +
+  nodo({ "content-desc": "Eliminar", clickable: "true", bounds: `[980,${y + 65}][1030,${y + 110}]` });
+
+test("lee la lista del equipaje por maletas", () => {
+  const p = pantalla(
+    nodo({ text: "Viaje", bounds: "[100,130][400,180]" }),
+    nodo({ text: "Maleta preparada", bounds: "[80,260][500,300]" }),
+    nodo({ text: "1/3  ·  33%", bounds: "[800,260][1000,300]" }),
+    nodo({ text: "Buscar", class: "android.widget.EditText", clickable: "true", bounds: "[60,400][1030,500]" }),
+    maletaVista(600, "AZUL", "Facturada  ·  10,0 kg", "1/2"),
+    fila(720, "Camisa ×2", { metido: true }),
+    fila(860, "Jersey"),
+    nodo({ text: "SIN MALETA", bounds: "[50,1050][400,1090]" }),
+    fila(1100, "Libro"));
+  assert.deepEqual(lineasDeLista(listaDeEquipaje(p)),
+    ["# AZUL | Facturada · 10,0 kg | 1/2", "[x] Camisa ×2", "[ ] Jersey", "# SIN MALETA", "[ ] Libro"]);
+});
+
+test("une dos pantallas de la lista y completa la fila cortada", () => {
+  const primera = listaDeEquipaje(pantalla(nodo({ text: "ROPA", bounds: "[50,600][400,640]" }), fila(700, "Camisa", { maleta: "Azul" }), fila(840, "Jersey")));
+  const segunda = listaDeEquipaje(pantalla(fila(300, "Jersey", { metido: true, maleta: "Roja" }), fila(440, "Toalla")));
+  assert.deepEqual(lineasDeLista(unirListas(primera, segunda)),
+    ["# ROPA", "[ ] Camisa (Azul)", "[x] Jersey (Roja)", "[ ] Toalla"]);
 });
