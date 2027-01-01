@@ -381,11 +381,16 @@ async function entrarEnLaCarpeta(nombreCarpeta) {
     }
     const almacen = almacenes.find((nombre) => enLista(p, nombre));
     const cajon = buscar(p, "Show roots");
+    // El selector se abre en la última carpeta usada, y dentro de una no hay
+    // cajón: se vuelve a la raíz del almacén por la ruta de arriba.
+    const raiz = porId(p, "com.android.documentsui:id/breadcrumb_text");
     if (almacen) {
       movil.pulsarNodo(enLista(p, almacen));
       almacenes.splice(almacenes.indexOf(almacen), 1);
     } else if (cajon) {
       movil.pulsarNodo(cajon);
+    } else if (raiz) {
+      movil.pulsarNodo(raiz);
     }
     await esperar(1500);
   }
