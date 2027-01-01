@@ -33,9 +33,27 @@ export class Movil {
     return this.adb(["shell", orden], opciones).toString().replaceAll("\r", "").trim();
   }
 
-  preparar() {
-    this.adb(["root"]);
-    this.adb(["wait-for-device"]);
+  // Recién arrancado, el emulador puede cortar la conexión de adb unos segundos
+  // y "adb root" falla con "closed". Se espera a que adbd responda como root.
+  async serRoot() {
+    const limite = Date.now() + 60_000;
+    for (;;) {
+      try {
+        this.adb(["root"], { timeout: 10_000 });
+        this.adb(["wait-for-device"], { timeout: 10_000 });
+        const uid = this.shell("id -u", { timeout: 10_000 });
+        if (uid === "0") return;
+        throw new Error(`adbd responde con uid ${uid}`);
+      } catch (error) {
+        if (Date.now() > limite) throw new Error(`adb no llega a root en 60 s: ${error.message}`, { cause: error });
+        console.log(`adb todavía no es root: ${error.message.trim().replaceAll("\n", " ")}`);
+        await esperar(1000);
+      }
+    }
+  }
+
+  async preparar() {
+    await this.serRoot();
     for (const escala of ["window_animation_scale", "transition_animation_scale", "animator_duration_scale"]) {
       this.shell(`settings put global ${escala} 0`);
     }
