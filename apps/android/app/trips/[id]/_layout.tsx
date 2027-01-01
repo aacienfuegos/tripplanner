@@ -8,6 +8,7 @@ import { useColorScheme } from "nativewind";
 import { getTrip, isTripLocked } from "@/db/trips";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useT } from "@/contexts/I18nContext";
+import TabBarIcon from "@/components/TabBarIcon";
 import { usePro } from "@/contexts/ProContext";
 import { TripLockProvider } from "@/contexts/TripLockContext";
 
@@ -77,35 +78,35 @@ export default function TripTabsLayout() {
           name="index"
           options={{
             title: t.overview,
-            tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" size={size} color={color} />,
+            tabBarIcon: ({ color, size }) => <TabBarIcon name="home-outline" size={size} color={color} />,
           }}
         />
         <Tabs.Screen
           name="flights"
           options={{
             title: t.flights,
-            tabBarIcon: ({ color, size }) => <Ionicons name="airplane-outline" size={size} color={color} />,
+            tabBarIcon: ({ color, size }) => <TabBarIcon name="airplane-outline" size={size} color={color} />,
           }}
         />
         <Tabs.Screen
           name="accommodations"
           options={{
             title: "Alojam.",
-            tabBarIcon: ({ color, size }) => <Ionicons name="bed-outline" size={size} color={color} />,
+            tabBarIcon: ({ color, size }) => <TabBarIcon name="bed-outline" size={size} color={color} />,
           }}
         />
         <Tabs.Screen
           name="activities"
           options={{
             title: t.activities,
-            tabBarIcon: ({ color, size }) => <Ionicons name="walk-outline" size={size} color={color} />,
+            tabBarIcon: ({ color, size }) => <TabBarIcon name="walk-outline" size={size} color={color} />,
           }}
         />
         <Tabs.Screen
           name="more"
           options={{
             title: "Más",
-            tabBarIcon: ({ color, size }) => <Ionicons name="grid-outline" size={size} color={color} />,
+            tabBarIcon: ({ color, size }) => <TabBarIcon name="grid-outline" size={size} color={color} />,
             tabBarButton: (props) => (
               <TouchableOpacity
                 {...(props as any)}

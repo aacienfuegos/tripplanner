@@ -73,7 +73,7 @@ export default function CountryPickerInput({ value, onChange }: Props) {
                     {t.countryNone}
                   </Text>
                 </TouchableOpacity>
-              ) : null
+              ) : undefined
             }
             renderItem={({ item }) => (
               <TouchableOpacity onPress={() => select(item.code)} className="px-5 py-3 border-b border-gray-100 dark:border-zinc-900">
