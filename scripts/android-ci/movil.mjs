@@ -3,9 +3,15 @@ import { execFileSync, spawn } from "node:child_process";
 import { closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as esperar } from "node:timers/promises";
-import { buscar, campo, fallosDeLaApp, leerPantalla, porId, puntoDePulsacion } from "./pantalla.mjs";
+import { buscar, campo, fallosDeLaApp, leerPantalla, porId, puntoDePulsacion, tapado } from "./pantalla.mjs";
 
 export { esperar };
+
+// Alto de la barra de navegación en dp y su valor en navigation_mode.
+const NAVEGACION = {
+  botones: { paquete: "com.android.internal.systemui.navbar.threebutton", modo: "0", alto: 48 },
+  gestos: { paquete: "com.android.internal.systemui.navbar.gestural", modo: "2", alto: 24 },
+};
 
 export class Movil {
   constructor(paquete, resultados) {
@@ -57,15 +63,30 @@ export class Movil {
     this.shell("svc power stayon true");
     this.shell("input keyevent KEYCODE_WAKEUP");
     this.shell("wm dismiss-keyguard");
-    // La barra de navegación mide 48 dp.
-    const alto = Number(this.shell("wm size").match(/x(\d+)\s*$/)[1]);
-    const densidad = Number(this.shell("wm density").match(/(\d+)\s*$/)[1]);
-    this.inicioBarra = Math.floor(alto - (48 * densidad) / 160);
+    this.medirBarra(NAVEGACION.botones);
     this.shell("logcat -G 16M");
     this.shell("logcat -c");
     const salida = openSync(this.rutaLog, "w");
     this.logcat = spawn("adb", ["logcat", "-v", "threadtime", "-b", "main,system,crash"], { stdio: ["ignore", salida, "ignore"] });
     closeSync(salida);
+  }
+
+  medirBarra(navegacion) {
+    const alto = Number(this.shell("wm size").match(/x(\d+)\s*$/)[1]);
+    const densidad = Number(this.shell("wm density").match(/(\d+)\s*$/)[1]);
+    this.inicioBarra = Math.floor(alto - (navegacion.alto * densidad) / 160);
+  }
+
+  // Cambia la configuración del sistema: después hay que abrir la app de nuevo.
+  async ponerNavegacion(nombre) {
+    const navegacion = NAVEGACION[nombre];
+    this.parar();
+    this.shell(`cmd overlay enable-exclusive --category ${navegacion.paquete}`);
+    for (let i = 0; this.shell("settings get secure navigation_mode") !== navegacion.modo; i += 1) {
+      if (i === 20) throw new Error(`El emulador no pasa a la navegación con ${nombre}`);
+      await esperar(500);
+    }
+    this.medirBarra(navegacion);
   }
 
   cerrar() {
@@ -160,6 +181,12 @@ export class Movil {
 
   ver(patron, segundos) {
     return this.hasta(String(patron), (p) => buscar(p, patron), segundos);
+  }
+
+  comprobarALaVista(descripcion, nodo) {
+    if (tapado(nodo, this.inicioBarra)) {
+      throw new Error(`La barra de navegación tapa ${descripcion}: acaba en y=${nodo.boton?.y2 ?? nodo.y2} y la barra empieza en y=${this.inicioBarra}`);
+    }
   }
 
   pulsarNodo(nodo) {

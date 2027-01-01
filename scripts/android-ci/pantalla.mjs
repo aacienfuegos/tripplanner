@@ -95,6 +95,9 @@ export function puntoDePulsacion(nodo, inicioBarra) {
   return { x: nodo.x, y: Math.floor((arriba + inicioBarra) / 2) };
 }
 
+// Si la barra tapa el nodo, o el botón que lo contiene, aunque sea en parte.
+export const tapado = (nodo, inicioBarra) => Math.max(nodo.y2, nodo.boton?.y2 ?? 0) > inicioBarra;
+
 // Una pestaña se llama como el título o como una tarjeta de la pantalla: es la
 // coincidencia de más abajo, y tiene que estar en la barra.
 export function pestana(nodos, patron) {

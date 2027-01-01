@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { botonAnadir, buscar, campo, fallosDeLaApp, leerPantalla, pestana, porId, puntoDePulsacion } from "./pantalla.mjs";
+import { botonAnadir, buscar, campo, fallosDeLaApp, leerPantalla, pestana, porId, puntoDePulsacion, tapado } from "./pantalla.mjs";
 
 const nodo = (a, dentro = "") => {
   const todo = { text: "", "resource-id": "", class: "android.view.View", "content-desc": "", clickable: "false", enabled: "true", ...a };
@@ -59,6 +59,12 @@ test("no se pulsa debajo de la barra de navegación", () => {
   assert.deepEqual(puntoDePulsacion(buscar(p, "Buceo"), 2274), { x: 245, y: 2239 });
   assert.deepEqual(puntoDePulsacion(buscar(p, "Buceo"), 2400), { x: 245, y: 2293 });
   assert.equal(puntoDePulsacion(buscar(p, "Buceo"), 2200), undefined);
+});
+
+test("tapado aunque solo lo esté una parte del botón", () => {
+  const p = pantalla(nodo({ clickable: "true", bounds: "[40,2104][1040,2274]" }, nodo({ text: "Buceo", bounds: "[193,2165][297,2220]" })));
+  assert.equal(tapado(buscar(p, "Buceo"), 2274), false);
+  assert.equal(tapado(buscar(p, "Buceo"), 2273), true);
 });
 
 test("la pestaña es la de la barra, no el título", () => {

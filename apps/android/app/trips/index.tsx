@@ -149,48 +149,51 @@ export default function TripsListScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-zinc-50 dark:bg-zinc-950">
-      <FlatList
-        data={trips}
-        keyExtractor={(t) => String(t.id)}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 100 }}
-        ListEmptyComponent={
-          <View className="flex-1 items-center justify-center py-24">
-            <View className="w-20 h-20 bg-blue-50 dark:bg-blue-950 rounded-full items-center justify-center mb-4">
-              <Ionicons name="airplane-outline" size={36} color="#2563eb" />
+      {/* Lo absoluto ignora el padding de SafeAreaView: va dentro de otra View para no quedar bajo la barra del sistema. */}
+      <View className="flex-1">
+        <FlatList
+          data={trips}
+          keyExtractor={(t) => String(t.id)}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 100 }}
+          ListEmptyComponent={
+            <View className="flex-1 items-center justify-center py-24">
+              <View className="w-20 h-20 bg-blue-50 dark:bg-blue-950 rounded-full items-center justify-center mb-4">
+                <Ionicons name="airplane-outline" size={36} color="#2563eb" />
+              </View>
+              <Text className="text-xl font-bold text-slate-800 dark:text-slate-100">{t.noTrips}</Text>
+              <Text className="mt-2 text-sm text-slate-400 dark:text-slate-500 text-center px-10 leading-5">
+                {t.noTripsHint}
+              </Text>
             </View>
-            <Text className="text-xl font-bold text-slate-800 dark:text-slate-100">{t.noTrips}</Text>
-            <Text className="mt-2 text-sm text-slate-400 dark:text-slate-500 text-center px-10 leading-5">
-              {t.noTripsHint}
+          }
+          renderItem={({ item }) => (
+            <TripCard
+              item={item}
+              onPress={() => router.push(`/trips/${item.id}`)}
+              onLongPress={() => handleDelete(item.id, item.name)}
+              lang={lang}
+              t={t}
+              locked={locked.has(item.id)}
+            />
+          )}
+        />
+
+        {!canCreateTrip(isPro, trips.length) && (
+          <View className="absolute bottom-24 left-4 right-4 p-3 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-900 rounded-xl">
+            <Text className="text-xs text-amber-700 dark:text-amber-300 text-center">
+              {t.freePlan} · {t.freePlanDesc} · {t.upgradeToPro}
             </Text>
           </View>
-        }
-        renderItem={({ item }) => (
-          <TripCard
-            item={item}
-            onPress={() => router.push(`/trips/${item.id}`)}
-            onLongPress={() => handleDelete(item.id, item.name)}
-            lang={lang}
-            t={t}
-            locked={locked.has(item.id)}
-          />
         )}
-      />
 
-      {!canCreateTrip(isPro, trips.length) && (
-        <View className="absolute bottom-24 left-4 right-4 p-3 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-900 rounded-xl">
-          <Text className="text-xs text-amber-700 dark:text-amber-300 text-center">
-            {t.freePlan} · {t.freePlanDesc} · {t.upgradeToPro}
-          </Text>
-        </View>
-      )}
-
-      <TouchableOpacity
-        onPress={handleNew}
-        className="absolute bottom-8 right-6 w-14 h-14 bg-blue-600 rounded-full items-center justify-center shadow-lg"
-        style={{ elevation: 6 }}
-      >
-        <Ionicons name="add" size={28} color="white" />
-      </TouchableOpacity>
+        <TouchableOpacity
+          onPress={handleNew}
+          className="absolute bottom-8 right-6 w-14 h-14 bg-blue-600 rounded-full items-center justify-center shadow-lg"
+          style={{ elevation: 6 }}
+        >
+          <Ionicons name="add" size={28} color="white" />
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 }

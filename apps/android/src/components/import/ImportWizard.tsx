@@ -8,7 +8,8 @@
  *   Paso 3 (ReviewStep)  — revisar ítems, marcar duplicados, confirmar importación
  */
 import { useState } from "react";
-import { Modal, View, Text, TouchableOpacity, SafeAreaView } from "react-native";
+import { Modal, View, Text, TouchableOpacity } from "react-native";
+import ModalScreen from "@/components/ModalScreen";
 import { Ionicons } from "@expo/vector-icons";
 import { ImportPayload } from "@tripplanner/shared";
 import PromptStep from "./PromptStep";
@@ -41,7 +42,7 @@ export default function ImportWizard({ tripId, visible, onClose }: Props) {
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
-      <SafeAreaView className="flex-1 bg-white">
+      <ModalScreen className="bg-white">
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-gray-100">
           <Text className="text-base font-semibold text-gray-900">
             {STEP_TITLES[step]}
@@ -73,7 +74,7 @@ export default function ImportWizard({ tripId, visible, onClose }: Props) {
             />
           )}
         </View>
-      </SafeAreaView>
+      </ModalScreen>
     </Modal>
   );
 }

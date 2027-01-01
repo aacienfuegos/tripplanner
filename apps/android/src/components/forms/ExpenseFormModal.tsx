@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import {
   Modal, View, Text, TextInput, TouchableOpacity, Alert,
-  ScrollView, KeyboardAvoidingView, Platform,
+  ScrollView,
 } from "react-native";
+import ModalScreen from "@/components/ModalScreen";
 import { Ionicons } from "@expo/vector-icons";
 import { createExpense, updateExpense, Expense } from "@/db/expenses";
 import DatePickerInput from "@/components/DatePickerInput";
@@ -79,7 +80,7 @@ export default function ExpenseFormModal({ tripId, tripCurrency, visible, onClos
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 bg-white">
+      <ModalScreen className="bg-white">
         <View className="flex-row items-center justify-between px-5 py-4 border-b border-gray-100">
           <Text className="text-lg font-semibold text-gray-900">
             {initialData ? "Editar gasto" : "Añadir gasto"}
@@ -173,7 +174,7 @@ export default function ExpenseFormModal({ tripId, tripCurrency, visible, onClos
             </TouchableOpacity>
           )}
         </View>
-      </KeyboardAvoidingView>
+      </ModalScreen>
     </Modal>
   );
 }

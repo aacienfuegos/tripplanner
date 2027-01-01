@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import {
   Modal, View, Text, TextInput, TouchableOpacity, ActivityIndicator,
-  KeyboardAvoidingView, Platform,
 } from "react-native";
+import ModalScreen from "@/components/ModalScreen";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "nativewind";
 import { useT } from "@/contexts/I18nContext";
@@ -52,7 +52,7 @@ export default function BackupPasswordModal({ mode, visible, busy, onClose, onSu
       presentationStyle="pageSheet"
       onRequestClose={() => !busy && onClose()}
     >
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 bg-white dark:bg-zinc-950">
+      <ModalScreen>
         {busy ? (
           <View className="flex-1 items-center justify-center gap-4">
             <ActivityIndicator size="large" color="#2563eb" />
@@ -109,7 +109,7 @@ export default function BackupPasswordModal({ mode, visible, busy, onClose, onSu
             </View>
           </>
         )}
-      </KeyboardAvoidingView>
+      </ModalScreen>
     </Modal>
   );
 }

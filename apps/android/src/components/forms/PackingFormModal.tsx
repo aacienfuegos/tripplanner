@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import {
   Modal, View, Text, TextInput, TouchableOpacity, Alert,
-  KeyboardAvoidingView, Platform,
 } from "react-native";
+import ModalScreen from "@/components/ModalScreen";
 import { Ionicons } from "@expo/vector-icons";
 import { createPackingItem, updatePackingItem, PackingItem } from "@/db/packing";
 import type { Suitcase } from "@/db/suitcases";
@@ -66,7 +66,7 @@ export default function PackingFormModal({ tripId, visible, onClose, onSaved, on
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 bg-white">
+      <ModalScreen className="bg-white">
         <View className="flex-row items-center justify-between px-5 py-4 border-b border-gray-100">
           <Text className="text-lg font-semibold text-gray-900">
             {initialData ? t.editPackingItem : t.addPackingItem}
@@ -166,7 +166,7 @@ export default function PackingFormModal({ tripId, visible, onClose, onSaved, on
             </TouchableOpacity>
           )}
         </View>
-      </KeyboardAvoidingView>
+      </ModalScreen>
     </Modal>
   );
 }

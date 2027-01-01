@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Modal, View, Text, TextInput, TouchableOpacity, FlatList } from "react-native";
+import ModalScreen from "@/components/ModalScreen";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "nativewind";
 import { countryOptions, countryCodeToName } from "@tripplanner/shared";
@@ -44,7 +45,7 @@ export default function CountryPickerInput({ value, onChange }: Props) {
       </TouchableOpacity>
 
       <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setVisible(false)}>
-        <View className="flex-1 bg-white dark:bg-zinc-950">
+        <ModalScreen>
           <View className="flex-row items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-zinc-800">
             <Text className="text-lg font-semibold text-gray-900 dark:text-white">{t.diveAreaCountry}</Text>
             <TouchableOpacity onPress={() => setVisible(false)}>
@@ -82,7 +83,7 @@ export default function CountryPickerInput({ value, onChange }: Props) {
               </TouchableOpacity>
             )}
           />
-        </View>
+        </ModalScreen>
       </Modal>
     </View>
   );

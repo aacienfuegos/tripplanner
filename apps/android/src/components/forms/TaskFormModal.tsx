@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import {
-  Modal, View, Text, TextInput, TouchableOpacity, Alert,
-  KeyboardAvoidingView, Platform, ScrollView,
+  Modal, View, Text, TextInput, TouchableOpacity, Alert, ScrollView,
 } from "react-native";
+import ModalScreen from "@/components/ModalScreen";
 import { Ionicons } from "@expo/vector-icons";
 import { createTask, updateTask, Task } from "@/db/tasks";
 import DatePickerInput from "@/components/DatePickerInput";
@@ -67,7 +67,7 @@ export default function TaskFormModal({ tripId, visible, onClose, onSaved, onDel
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 bg-white">
+      <ModalScreen className="bg-white">
         <View className="flex-row items-center justify-between px-5 py-4 border-b border-gray-100">
           <Text className="text-lg font-semibold text-gray-900">
             {initialData ? "Editar tarea" : "Nueva tarea"}
@@ -139,7 +139,7 @@ export default function TaskFormModal({ tripId, visible, onClose, onSaved, onDel
             </TouchableOpacity>
           )}
         </View>
-      </KeyboardAvoidingView>
+      </ModalScreen>
     </Modal>
   );
 }
