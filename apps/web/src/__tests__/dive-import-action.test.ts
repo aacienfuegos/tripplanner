@@ -17,6 +17,7 @@ vi.mock("@/lib/geocode-items", () => ({
   geocodeDiveSite: (...args: unknown[]) => geocodeDiveSite(...args),
 }));
 
+const onCommit = vi.fn();
 const userFindUnique = vi.fn();
 const diveSiteFindMany = vi.fn();
 const diveSiteCreate = vi.fn();
@@ -48,7 +49,11 @@ vi.mock("@/lib/prisma", () => ({
     diveLog: { findMany: (...args: unknown[]) => diveLogFindMany(...args) },
     diveCertification: { findMany: (...args: unknown[]) => diveCertificationFindMany(...args) },
     trip: { findMany: (...args: unknown[]) => tripFindMany(...args) },
-    $transaction: (fn: (tx: unknown) => unknown) => fn(makeTx()),
+    $transaction: async (fn: (tx: unknown) => unknown) => {
+      const result = await fn(makeTx());
+      onCommit();
+      return result;
+    },
   },
 }));
 
@@ -259,5 +264,7 @@ describe("bulkImportDivingLog", () => {
     });
 
     expect(geocodeDiveSite).toHaveBeenCalledWith("site-site-ext-1");
+    // Once the site is visible outside the transaction, not before.
+    expect(onCommit.mock.invocationCallOrder[0]).toBeLessThan(geocodeDiveSite.mock.invocationCallOrder[0]);
   });
 });

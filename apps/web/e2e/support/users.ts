@@ -15,3 +15,10 @@ export const PENDING_APPROVE = {
 export const TESTER = {
   email: "tester@dev.local",
 } as const;
+
+// El admin del seed (src/lib/dev-login.ts), para firmar su sesión sin pasar por el Dev Login.
+export const DEV_ADMIN = {
+  id: "dev-local-user-001",
+  name: "Dev Admin",
+  email: "admin@dev.local",
+} as const;

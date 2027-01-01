@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { ACCESS_TOKEN_TTL_SECONDS, REFRESH_TOKEN_TTL_MS, type OAuthConfig } from "@/lib/oauth/config";
+import { ACCESS_TOKEN_TTL_SECONDS, REFRESH_TOKEN_TTL_MS, importResource, type OAuthConfig } from "@/lib/oauth/config";
 import { isInactive, revokeGrant, type TxClient } from "@/lib/oauth/grants";
 import { generateSecret, secretHash, verifyPkce } from "@/lib/oauth/tokens";
 import { readCapped } from "@/lib/read-capped";
@@ -10,7 +10,12 @@ export type TokenErrorCode =
   | "invalid_grant"
   | "invalid_client"
   | "invalid_target"
-  | "unsupported_grant_type";
+  | "unsupported_grant_type"
+  // RFC 8628, 3.5: the answers to a device that is waiting for its user.
+  | "authorization_pending"
+  | "slow_down"
+  | "access_denied"
+  | "expired_token";
 
 export type TokenResponse = {
   readonly access_token: string;
@@ -22,7 +27,7 @@ export type TokenResponse = {
 
 export type TokenResult = { readonly ok: true; readonly body: TokenResponse } | { readonly ok: false; readonly error: TokenErrorCode };
 
-const fail = (error: TokenErrorCode): TokenResult => ({ ok: false, error });
+export const fail = (error: TokenErrorCode): TokenResult => ({ ok: false, error });
 
 const MAX_BODY_BYTES = 8 * 1024;
 
@@ -46,21 +51,21 @@ type GrantForCheck = {
   readonly scopes: readonly string[];
   readonly revokedAt: Date | null;
   readonly lastUsedAt: Date;
-  readonly client: { readonly clientId: string; readonly deletedAt: Date | null };
+  readonly client: { readonly clientId: string; readonly kind: string; readonly deletedAt: Date | null };
   readonly user: { readonly status: string };
 };
 
-const grantInclude = {
+export const grantInclude = {
   grant: {
     include: {
-      client: { select: { clientId: true, deletedAt: true } },
+      client: { select: { clientId: true, kind: true, deletedAt: true } },
       user: { select: { status: true } },
     },
   },
 } as const;
 
 // Checks that consume nothing. A connection found inactive is marked here.
-async function checkGrant(grant: GrantForCheck, clientId: string, now: Date): Promise<TokenErrorCode | null> {
+export async function checkGrant(grant: GrantForCheck, clientId: string, now: Date): Promise<TokenErrorCode | null> {
   if (grant.client.clientId !== clientId) return "invalid_grant";
   if (grant.client.deletedAt) return "invalid_client";
   if (grant.revokedAt || grant.user.status !== "APPROVED") return "invalid_grant";
@@ -72,7 +77,7 @@ async function checkGrant(grant: GrantForCheck, clientId: string, now: Date): Pr
 }
 
 // Only hashes go to the database; the values go back to the client once.
-async function issueTokens(tx: TxClient, grant: GrantForCheck, resource: string, now: Date): Promise<TokenResponse> {
+export async function issueTokens(tx: TxClient, grant: GrantForCheck, resource: string, now: Date): Promise<TokenResponse> {
   const access = generateSecret("tpat_");
   const refresh = grant.scopes.includes("offline_access") ? generateSecret("tprt_") : null;
   await tx.oAuthToken.deleteMany({ where: { grantId: grant.id, expiresAt: { lt: now } } });
@@ -151,7 +156,8 @@ export async function rotateRefreshToken(config: OAuthConfig, input: RefreshInpu
   const grantError = await checkGrant(row.grant, input.clientId, now);
   if (grantError) return fail(grantError);
   if (input.resource !== null && input.resource !== row.resource) return fail("invalid_target");
-  if (row.resource !== config.resource) return fail("invalid_target");
+  const expected = row.grant.client.kind === "DEVICE" ? importResource(config) : config.resource;
+  if (row.resource !== expected) return fail("invalid_target");
 
   return prisma.$transaction(async (tx): Promise<TokenResult> => {
     const { count } = await tx.oAuthToken.updateMany({

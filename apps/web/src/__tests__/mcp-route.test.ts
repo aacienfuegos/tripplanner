@@ -154,4 +154,21 @@ describe("the limit per connection (CA18)", () => {
     expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
     expect(fakeOAuthDb.rows("trip")).toHaveLength(3);
   });
+
+  it("each call of a batch counts, and one that doesn't fit runs none of them", async () => {
+    const token = seedConnection({ grantId: "grant-batch", scopes: ["trips:read", "trips:write"], allTrips: true });
+    const batch = (size: number, name: string, args: Record<string, unknown>) =>
+      POST(mcpRequest(token, Array.from({ length: size }, () => callTool(name, args))));
+
+    expect((await batch(100, "list_trips", {})).status).toBe(200);
+
+    const refused = await batch(21, "create_trip", trip);
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(fakeOAuthDb.rows("trip")).toHaveLength(3);
+
+    // The refused request counted as one: 19 are left.
+    expect((await batch(19, "list_trips", {})).status).toBe(200);
+    expect((await POST(mcpRequest(token, callTool("list_trips", {})))).status).toBe(429);
+  });
 });

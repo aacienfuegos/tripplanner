@@ -42,6 +42,7 @@ const ENTITY_KEYS: Record<string, keyof WebTKeys> = {
   Equipment: "agentsEntityEquipment",
   "Equipment service": "agentsEntityEquipmentService",
   Certification: "agentsEntityCertification",
+  "Dive sync": "agentsEntityDiveSync",
 };
 
 function changeRows(changes: unknown, empty: string): [string, string, string][] {
@@ -50,6 +51,25 @@ function changeRows(changes: unknown, empty: string): [string, string, string][]
   return Object.entries(changes).flatMap(([field, pair]): [string, string, string][] =>
     Array.isArray(pair) && pair.length === 2 ? [[field, show(pair[0]), show(pair[1])]] : [],
   );
+}
+
+// The totals of a sync, stored as "imported.dives": [null, 3].
+function syncLines(changes: unknown, t: WebTKeys): string[] {
+  const totals = new Map(
+    changeRows(changes, "").flatMap(([field, , after]) => (Number.isInteger(Number(after)) ? [[field, Number(after)] as const] : [])),
+  );
+  const counts = (group: string) =>
+    (["dives", "sites", "certifications", "trips"] as const)
+      .flatMap((kind) => {
+        const n = totals.get(`${group}.${kind}`);
+        return n ? [t.diveSyncCounts[kind](n)] : [];
+      })
+      .join(", ");
+  const [imported, pending] = [counts("imported"), counts("pending")];
+  return [
+    ...(imported ? [t.diveSyncImported.replace("{counts}", imported)] : []),
+    ...(pending ? [t.diveSyncPending.replace("{counts}", pending)] : []),
+  ];
 }
 
 export function AuditLog({
@@ -122,7 +142,7 @@ export function AuditLog({
                       <Bot className="h-3 w-3" aria-hidden />
                       {item.connection}
                     </Badge>
-                    <span className="font-medium">{actions[item.action]}</span>
+                    {item.entityType !== "Dive sync" && <span className="font-medium">{actions[item.action]}</span>}
                     <span>{entity(item.entityType)}</span>
                     {item.label && <span className="font-medium break-words">{item.label}</span>}
                     {item.trip && (
@@ -134,6 +154,12 @@ export function AuditLog({
                   {item.restored && (
                     <p className="text-xs text-muted-foreground">{t.agentsAuditRestoredOn.replace("{date}", item.restored)}</p>
                   )}
+                  {item.entityType === "Dive sync" &&
+                    syncLines(item.changes, t).map((line) => (
+                      <p key={line} className="text-sm text-muted-foreground">
+                        {line}
+                      </p>
+                    ))}
                   {item.action === "UPDATED" &&
                     (rows.length === 0 ? (
                       <p className="text-xs text-muted-foreground">{t.agentsAuditNoChanges}</p>

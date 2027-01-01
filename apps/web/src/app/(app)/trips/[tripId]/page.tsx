@@ -249,12 +249,13 @@ export default async function TripDetailPage({ params }: { params: Promise<{ tri
 
         {/* Budget */}
         <Card>
-          <CardContent className="pt-4 pb-4">
+          <CardContent className="@container pt-4 pb-4">
             <p className="text-xs text-muted-foreground mb-1">
               {trip.budget ? t.statsSpent : t.statsExpenses}
             </p>
-            <p className="text-3xl font-bold leading-none">
-              {formatCurrency(totalExpenses, trip.currency, t.dateLocale, { maximumFractionDigits: 0 })}
+            {/* A narrow card gets a smaller figure, and a long one wraps before the currency: Intl joins them with U+00A0. */}
+            <p className="text-xl @[13rem]:text-3xl font-bold leading-none">
+              {formatCurrency(totalExpenses, trip.currency, t.dateLocale, { maximumFractionDigits: 0 }).replaceAll("\u00a0", " ")}
             </p>
             {trip.budget && (
               <>

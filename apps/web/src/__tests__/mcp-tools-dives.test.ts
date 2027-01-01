@@ -41,6 +41,21 @@ describe.each([
     expect(dive(id)).toMatchObject({ diveNumber: 2, agentGrantId: `grant-${me}` });
   });
 
+  it("answers with the final number, the one get_dive gives, also when it goes before others", async () => {
+    const context = as(me, "all");
+    for (const [date, diveNumber] of [["2026-05-01", 2], ["2026-01-01", 1]] as const) {
+      const created = await call(context, "create_dive", { date, depthMax: 10, bottomTime: 30 });
+      const { id } = created.out.dive as { id: string };
+      // The fake keeps the nested write as it came; Prisma reads the relations back.
+      Object.assign(dive(id) ?? {}, { diveSite: null, equipment: [] });
+      const got = await call(context, "get_dive", { diveId: id });
+      expect(created.out.dive).toMatchObject({ diveNumber });
+      expect(got.out.dive).toMatchObject({ diveNumber });
+    }
+    // The one from January pushed the rest.
+    expect(dive(`dive-${me}`)).toMatchObject({ diveNumber: 2 });
+  });
+
   it("links a dive to a trip of the connection; one outside it is not_found, and so is moving it from there (CA14)", async () => {
     const context = as(me, [`trip-${me}`]);
     const linked = await call(context, "link_dive_to_trip", { diveId: `dive-${me}`, tripId: `trip-${me}` });

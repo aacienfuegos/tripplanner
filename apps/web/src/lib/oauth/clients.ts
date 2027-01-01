@@ -27,13 +27,13 @@ export async function resolveClient(clientId: string, now: Date): Promise<KnownC
   if (MANUAL_CLIENT_ID.test(clientId)) {
     const stored = await prisma.oAuthClient.findUnique({ where: { clientId } });
     if (!stored || stored.kind !== "MANUAL" || stored.deletedAt) return null;
-    return stored;
+    return { ...stored, kind: "MANUAL" };
   }
   if (!parseCimdUrl(clientId)) return null;
   const stored = await prisma.oAuthClient.findUnique({ where: { clientId } });
   if (stored && (stored.kind !== "CIMD" || stored.deletedAt)) return null;
   const fresh = stored?.metadataFetchedAt && now.getTime() - stored.metadataFetchedAt.getTime() < CIMD_MAX_AGE_MS;
-  if (stored && fresh) return stored;
+  if (stored && fresh) return { ...stored, kind: "CIMD" };
   try {
     const document = await fetchClientMetadata(clientId);
     return {

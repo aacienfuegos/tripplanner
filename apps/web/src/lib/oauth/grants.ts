@@ -28,6 +28,7 @@ async function dropCredentials(db: Db, grantIds: readonly string[]): Promise<voi
   if (grantIds.length === 0) return;
   await db.oAuthToken.deleteMany({ where: { grantId: { in: [...grantIds] } } });
   await db.oAuthCode.deleteMany({ where: { grantId: { in: [...grantIds] } } });
+  await db.oAuthDeviceCode.deleteMany({ where: { grantId: { in: [...grantIds] } } });
 }
 
 // Revokes a connection that is still active and deletes its tokens and codes.

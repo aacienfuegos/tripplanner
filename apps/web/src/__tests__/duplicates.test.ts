@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { isFuzzyMatch, levenshtein, normalize } from "@/lib/fuzzy-match";
 import {
   isDuplicateAccommodation,
+  isDuplicateActivity,
   isDuplicateCertification,
   isDuplicateDestination,
   isDuplicateDive,
@@ -32,6 +34,36 @@ describe("criteria of the AI import, unchanged", () => {
     expect(isDuplicateAccommodation(stored, { name: "Marriott Hotel", checkIn: "2026-06-07" })).toBe(true);
     expect(isDuplicateAccommodation(stored, { name: "Marriott Hotel" })).toBe(true);
     expect(isDuplicateAccommodation(stored, { name: "Marriott Hotel", checkIn: "2026-06-08" })).toBe(false);
+  });
+});
+
+describe("names with numbers", () => {
+  it.each([
+    ["Act 01", "Act 02"],
+    ["E2E act 01", "E2E act 02"],
+    ["Piles 1", "Piles 2"],
+    ["Inmersión 1 de 2", "Inmersión 2 de 2"],
+    ["Traje semi-seco 5mm", "Traje semi-seco 7mm"],
+  ])("%s and %s are two things", (a, b) => {
+    expect(isFuzzyMatch(a, b)).toBe(false);
+    expect(isFuzzyMatch(b, a)).toBe(false);
+  });
+
+  it.each([
+    ["Hotel Marriott", "Marriott Hotel"],
+    ["Hotel Mariott", "Hotel Marriott"],
+    ["Museo Nacional 01", "Museo Nacionl 1"],
+    ["Japón primavera 2026", "2026 Japon primavra"],
+    ["Teamlab Borderless", "Teamlab Borderless 2"],
+  ])("%s and %s are the same: equal numbers, or only one has them", (a, b) => {
+    expect(isFuzzyMatch(a, b)).toBe(true);
+    expect(isFuzzyMatch(b, a)).toBe(true);
+  });
+
+  it("holds for the activities of a trip", () => {
+    const stored = { name: "Act 01", scheduledAt: null };
+    expect(isDuplicateActivity(stored, { name: "Act 02" })).toBe(false);
+    expect(isDuplicateActivity(stored, { name: "act 01" })).toBe(true);
   });
 });
 
@@ -99,5 +131,46 @@ describe("criteria for the agents", () => {
     expect(isDuplicateCertification(stored, { agency: "padi", level: "advanced open water" })).toBe(true);
     expect(isDuplicateCertification(stored, { agency: "SSI", level: "Advanced Open Water" })).toBe(false);
     expect(isDuplicateCertification(stored, { agency: "PADI", level: "Open Water" })).toBe(false);
+  });
+});
+
+describe("the bounded comparison gives the same answers, sooner", () => {
+  // The comparison as it was before bounding it.
+  function unbounded(a: string, b: string): boolean {
+    const [na, nb] = [a, b].map((s) => normalize(s).split(" ").sort().join(" "));
+    if (na === nb) return true;
+    const [numbersA, numbersB] = [na, nb].map((s) => (s.match(/\d+/g) ?? []).map(Number).sort((x, y) => x - y).join(" "));
+    if (numbersA && numbersB && numbersA !== numbersB) return false;
+    const maxLen = Math.max(na.length, nb.length);
+    return maxLen > 0 && 1 - levenshtein(na, nb) / maxLen >= 0.85;
+  }
+
+  it("on 30,000 pairs of names that differ in a few letters", () => {
+    let seed = 1171;
+    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const letters = "abcdeéñ 12";
+    const word = () => Array.from({ length: random(34) }, () => letters[random(letters.length)]).join("");
+    const mutate = (s: string) =>
+      Array.from({ length: random(7) }).reduce<string>((text) => {
+        const at = random(text.length + 1);
+        return text.slice(0, at) + (random(2) ? letters[random(letters.length)] : "") + text.slice(at + random(2));
+      }, s);
+    let matches = 0;
+    for (let i = 0; i < 30_000; i++) {
+      const a = word();
+      const b = mutate(a);
+      const expected = unbounded(a, b);
+      if (expected) matches++;
+      if (isFuzzyMatch(a, b) !== expected) throw new Error(`"${a}" and "${b}": ${!expected}`);
+    }
+    expect(matches).toBeGreaterThan(1000);
+    expect(matches).toBeLessThan(29_000);
+  });
+
+  it("a pair of 40,000 characters doesn't hold the server", () => {
+    const start = performance.now();
+    expect(isFuzzyMatch("a".repeat(40_000), "b".repeat(200))).toBe(false);
+    expect(isFuzzyMatch("a".repeat(40_000), "b".repeat(40_000))).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1500);
   });
 });

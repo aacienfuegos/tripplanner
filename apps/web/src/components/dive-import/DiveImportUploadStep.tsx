@@ -19,6 +19,8 @@ function errorMessage(code: DivingLogParseErrorCode, maxSizeMb: number | undefin
       return t.diveImportErrorUnrecognizedFile;
     case "EMPTY_PAYLOAD":
       return t.diveImportErrorEmptyPayload;
+    case "BUSY":
+      return t.diveImportErrorBusy;
     case "UNKNOWN":
       return t.diveImportErrorUnknown;
   }

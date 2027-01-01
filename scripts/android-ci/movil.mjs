@@ -1,0 +1,222 @@
+// Maneja el emulador con adb: pantalla, pulsaciones, logcat y capturas.
+import { execFileSync, spawn } from "node:child_process";
+import { closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as esperar } from "node:timers/promises";
+import { buscar, campo, fallosDeLaApp, leerPantalla, porId, puntoDePulsacion } from "./pantalla.mjs";
+
+export { esperar };
+
+export class Movil {
+  constructor(paquete, resultados) {
+    this.paquete = paquete;
+    this.resultados = resultados;
+    this.rutaLog = join(resultados, "logcat.txt");
+    this.pid = null;
+    this.capturas = 0;
+    this.logVisto = 0;
+  }
+
+  adb(args, { timeout = 60_000 } = {}) {
+    return execFileSync("adb", args, { timeout, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+  }
+
+  // La orden la interpreta el shell del móvil: aquí solo entran literales de
+  // prueba.mjs, nunca texto leído de la pantalla.
+  shell(orden, opciones) {
+    return this.adb(["shell", orden], opciones).toString().replaceAll("\r", "").trim();
+  }
+
+  // Recién arrancado, el emulador puede cortar la conexión de adb unos segundos
+  // y "adb root" falla con "closed". Se espera a que adbd responda como root.
+  async serRoot() {
+    const limite = Date.now() + 60_000;
+    for (;;) {
+      try {
+        this.adb(["root"], { timeout: 10_000 });
+        this.adb(["wait-for-device"], { timeout: 10_000 });
+        const uid = this.shell("id -u", { timeout: 10_000 });
+        if (uid === "0") return;
+        throw new Error(`adbd responde con uid ${uid}`);
+      } catch (error) {
+        if (Date.now() > limite) throw new Error(`adb no llega a root en 60 s: ${error.message}`, { cause: error });
+        console.log(`adb todavía no es root: ${error.message.trim().replaceAll("\n", " ")}`);
+        await esperar(1000);
+      }
+    }
+  }
+
+  async preparar() {
+    await this.serRoot();
+    for (const escala of ["window_animation_scale", "transition_animation_scale", "animator_duration_scale"]) {
+      this.shell(`settings put global ${escala} 0`);
+    }
+    // Un aviso de otra app ("System UI no responde") taparía la nuestra.
+    this.shell("settings put global hide_error_dialogs 1");
+    this.shell("settings put secure show_ime_with_hard_keyboard 0");
+    this.shell("svc power stayon true");
+    this.shell("input keyevent KEYCODE_WAKEUP");
+    this.shell("wm dismiss-keyguard");
+    // La barra de navegación mide 48 dp.
+    const alto = Number(this.shell("wm size").match(/x(\d+)\s*$/)[1]);
+    const densidad = Number(this.shell("wm density").match(/(\d+)\s*$/)[1]);
+    this.inicioBarra = Math.floor(alto - (48 * densidad) / 160);
+    this.shell("logcat -G 16M");
+    this.shell("logcat -c");
+    const salida = openSync(this.rutaLog, "w");
+    this.logcat = spawn("adb", ["logcat", "-v", "threadtime", "-b", "main,system,crash"], { stdio: ["ignore", salida, "ignore"] });
+    closeSync(salida);
+  }
+
+  cerrar() {
+    this.logcat?.kill();
+  }
+
+  instalar(apk) {
+    this.adb(["install", "-r", apk], { timeout: 300_000 });
+  }
+
+  // La app sigue el idioma del sistema, y borrar sus datos lo devuelve al del
+  // emulador, que está en inglés.
+  ponerEnEspanol() {
+    this.shell(`cmd locale set-app-locales ${this.paquete} --user 0 --locales es-ES`);
+  }
+
+  pidActual() {
+    try {
+      return this.shell(`pidof ${this.paquete}`) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  parar() {
+    this.pid = null;
+    this.shell(`am force-stop ${this.paquete}`);
+  }
+
+  // Siempre en frío. Con un enlace, como si lo abriera otra app.
+  async abrir(enlace) {
+    this.parar();
+    const destino = enlace
+      ? `-a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '${enlace}' ${this.paquete}`
+      : `-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${this.paquete}/.MainActivity`;
+    const salida = this.shell(`am start -W ${destino}`, { timeout: 120_000 });
+    if (/^Error/m.test(salida)) throw new Error(`No se ha podido abrir la app: ${salida}`);
+    this.pid = this.pidActual();
+    if (!this.pid) {
+      // Si la causa está en logcat, el error la dice.
+      await esperar(1000);
+      this.comprobarSalud();
+      throw new Error("La app se ha cerrado al arrancar");
+    }
+  }
+
+  comprobarSalud() {
+    const fallos = fallosDeLaApp(readFileSync(this.rutaLog, "utf8").slice(this.logVisto), this.paquete);
+    if (fallos.length > 0) throw new Error(`Fallo de la app en logcat:\n${fallos.slice(0, 5).join("\n")}`);
+    if (this.pid && this.pidActual() !== this.pid) throw new Error("La app se ha cerrado");
+  }
+
+  // Después de un fallo ya anotado, para no volver a contarlo en otro paso.
+  olvidarLog() {
+    this.logVisto = readFileSync(this.rutaLog, "utf8").length;
+  }
+
+  // uiautomator falla mientras algo se mueve en la pantalla: se da por vacía y
+  // quien espera un texto vuelve a mirar.
+  volcado() {
+    try {
+      const xml = this.adb(["exec-out", "uiautomator", "dump", "/dev/tty"], { timeout: 30_000 }).toString();
+      return xml.includes("</hierarchy>") ? xml.slice(0, xml.indexOf("</hierarchy>") + 12) : "";
+    } catch {
+      return "";
+    }
+  }
+
+  pantalla() {
+    return leerPantalla(this.volcado());
+  }
+
+  // Mira la pantalla hasta que `condicion` devuelve algo.
+  async hasta(descripcion, condicion, segundos = 30) {
+    const limite = Date.now() + segundos * 1000;
+    for (;;) {
+      const p = this.pantalla();
+      const encontrado = condicion(p);
+      if (encontrado) return encontrado;
+      this.comprobarSalud();
+      // Un aviso de "no responde" que saliera antes de desactivarlos tapa la
+      // app. Si fuera el de la app, comprobarSalud lo habría visto en logcat.
+      const esperarAviso = porId(p, "android:id/aerr_wait");
+      if (esperarAviso) {
+        console.log(`Aviso del sistema cerrado: ${porId(p, "android:id/alertTitle")?.texto}`);
+        this.pulsarNodo(esperarAviso);
+      }
+      if (Date.now() > limite) throw new Error(`No aparece en ${segundos} s: ${descripcion}`);
+      await esperar(500);
+    }
+  }
+
+  ver(patron, segundos) {
+    return this.hasta(String(patron), (p) => buscar(p, patron), segundos);
+  }
+
+  pulsarNodo(nodo) {
+    const punto = puntoDePulsacion(nodo, this.inicioBarra);
+    if (!punto) throw new Error(`Tapado por la barra de navegación: ${nodo.texto || nodo.desc || nodo.id}`);
+    this.shell(`input tap ${punto.x} ${punto.y}`);
+  }
+
+  async pulsar(patron, segundos) {
+    this.pulsarNodo(await this.ver(patron, segundos));
+  }
+
+  async pulsarSi(descripcion, condicion, segundos) {
+    this.pulsarNodo(await this.hasta(descripcion, condicion, segundos));
+  }
+
+  atras() {
+    this.shell("input keyevent KEYCODE_BACK");
+  }
+
+  async bajarHasta(patron) {
+    for (let i = 0; i < 8; i += 1) {
+      const p = this.pantalla();
+      const alto = Math.max(0, ...p.map((n) => n.y2));
+      const nodo = buscar(p, patron);
+      if (nodo && nodo.y < alto * 0.9) return nodo;
+      const ancho = Math.max(0, ...p.map((n) => n.x2));
+      if (alto) this.shell(`input swipe ${ancho >> 1} ${Math.round(alto * 0.7)} ${ancho >> 1} ${Math.round(alto * 0.4)} 500`);
+      await esperar(700);
+    }
+    throw new Error(`No aparece al bajar: ${patron}`);
+  }
+
+  // Escribe y comprueba lo que ha quedado: con campos controlados, React Native
+  // puede perder una tecla si el emulador va justo.
+  async escribir(etiqueta, texto) {
+    if (!/^[A-Za-z0-9 ]+$/.test(texto)) throw new Error(`Texto no admitido: ${texto}`);
+    const mirar = () => this.hasta(`el campo "${etiqueta}"`, (p) => campo(p, etiqueta));
+    for (let intento = 0; intento < 3; intento += 1) {
+      this.pulsarNodo(await mirar());
+      await esperar(500);
+      if (intento > 0) {
+        this.shell("input keyevent KEYCODE_MOVE_END");
+        this.shell(`input keyevent ${Array(texto.length + 5).fill("KEYCODE_DEL").join(" ")}`);
+      }
+      this.shell(`input text ${texto.replaceAll(" ", "%s")}`);
+      await esperar(500);
+      const leido = (await mirar()).texto;
+      if (leido === texto || /^[•*]+$/.test(leido) && leido.length === texto.length) return;
+    }
+    throw new Error(`No se ha podido escribir en "${etiqueta}"`);
+  }
+
+  capturar(nombre) {
+    this.capturas += 1;
+    const base = join(this.resultados, `${String(this.capturas).padStart(2, "0")}-${nombre}`);
+    writeFileSync(`${base}.png`, this.adb(["exec-out", "screencap", "-p"]));
+    return base;
+  }
+}

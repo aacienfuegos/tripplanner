@@ -31,6 +31,7 @@ proxy la exige en todo lo demás (`apps/web/src/lib/auth.config.ts`, `authorized
 | `/auth/error` | `auth/error/page.tsx` | Mensaje según el parámetro `error` y enlace a `/auth/signin` |
 | `/onboarding` | `onboarding/page.tsx` | Pide nombre e imagen la primera vez; exige sesión y, si ya hay nombre, va a `/dashboard` |
 | `/oauth/authorize` | `oauth/authorize/page.tsx` | Consentimiento de un agente: dominio del cliente y de la vuelta (con aviso si es `localhost`), nombre de la conexión, viajes (todos o los elegidos), buceo y permisos; "Autorizar" vuelve al cliente con el código y "Cancelar" con `access_denied`. Si la petición falla después de comprobar el cliente y su dirección de vuelta, un cliente registrado a mano vuelve solo con el error; uno con documento CIMD ve el error y un enlace "Volver a <host>", porque cualquiera puede publicar uno con su propia dirección (RFC 9700, 4.11.2). Estados: petición inválida, cuenta no aprobada, demasiadas peticiones, límite de 10 conexiones (enlace a `/profile/agents`) y servidor sin configurar. Tarjeta `max-w-lg`; exige sesión (el proxy vuelve aquí tras iniciar sesión) |
+| `/oauth/device` | `oauth/device/page.tsx` | Conectar un programa que sincroniza Diving Log: se escribe el código que enseña, se ve qué se autoriza, con un aviso por si lo ha mandado otra persona, se le pone nombre y "Autorizar" o "Cancelar". Estados: código no válido, demasiados intentos, máximo de conexiones, conectado y cancelado. Sin sesión se vuelve a ella tras iniciarla |
 
 ### Protegidas (`(app)`)
 
@@ -50,7 +51,7 @@ El layout `apps/web/src/app/(app)/layout.tsx` redirige antes de pintar nada: sin
 | `/trips/[tripId]/activities` | `trips/[tripId]/activities/page.tsx` | Navegación del viaje | CRUD de actividades; encima, "Sugerencias de agentes" si hay pendientes |
 | `/trips/[tripId]/expenses` | `trips/[tripId]/expenses/page.tsx` | Navegación del viaje | CRUD de gastos |
 | `/trips/[tripId]/destinations` | `trips/[tripId]/destinations/page.tsx` | "Más", destinos de la cabecera de la ficha | CRUD de destinos |
-| `/trips/[tripId]/packing` | `trips/[tripId]/packing/page.tsx` | "Más" | Equipaje en dos vistas, "Por categoría" y "Por maleta" (recordada en la cookie `packingView`), con búsqueda y "Solo lo que falta por meter"; crear objetos en línea y editarlos en un diálogo; crear, editar, borrar (sacando o borrando sus objetos), desmarcar y compartir maletas; modo de selección con barra fija abajo (mover a una maleta, marcar, desmarcar, borrar); diálogos de maleta de destino y de copiar de otro viaje (`apps/web/src/components/packing/`) |
+| `/trips/[tripId]/packing` | `trips/[tripId]/packing/page.tsx` | "Más" | Equipaje en dos vistas, "Por categoría" y "Por maleta" (recordada en la cookie `packingView`), con búsqueda y "Solo lo que falta por meter"; crear objetos en línea y editarlos en un diálogo; crear, editar, borrar (sacando o borrando sus objetos), desmarcar y compartir maletas; modo de selección con barra fija abajo (mover a una maleta, marcar, desmarcar, borrar), que cuenta y aplica las acciones solo a lo seleccionado que está a la vista con la búsqueda y el filtro; diálogos de maleta de destino y de copiar de otro viaje (`apps/web/src/components/packing/`) |
 | `/trips/[tripId]/documents` | `trips/[tripId]/documents/page.tsx` | "Más" | CRUD de documentos |
 | `/trips/[tripId]/tasks` | `trips/[tripId]/tasks/page.tsx` | "Más" | Tareas y reservas pendientes |
 | `/trips/[tripId]/dives` | `trips/[tripId]/dives/page.tsx` | "Más" | Vincular y desvincular inmersiones del viaje |
@@ -83,20 +84,29 @@ bloque. Enseña las 20 más antiguas y, si hay más, una línea que lo dice: sal
 estas. Las sugerencias no salen en el mapa, la cronología, los gastos, el panel ni los contadores
 de la navegación del viaje.
 
+En `/dives`, el bloque "Pendiente de Diving Log" (`apps/web/src/components/dives/pending-imports.tsx`)
+sale encima de las pestañas solo si una sincronización ha dejado algo por decidir. Cada tarjeta dice a
+qué se parece y sus botones, qué hacen: "Es el mismo" y "Es otro", o "Usar este viaje", "Crear el
+viaje" y "Dejar sin viaje". Con varios viajes posibles hay que elegir uno. Enseña los 20 más antiguos y
+cuántos quedan. "Aceptar todo" y "Rechazar todo" piden confirmación diciendo qué va a pasar; lo que
+necesita elegir un viaje se queda.
+
 ### Rutas de API
 
 | Ruta | Fichero | Qué hace |
 |---|---|---|
 | `/api/auth/[...nextauth]` | `api/auth/[...nextauth]/route.ts` | Endpoints de NextAuth |
 | `/api/dives/import` | `api/dives/import/route.ts` | `POST` del fichero de Diving Log; devuelve el contenido parseado para revisarlo |
+| `/api/dives/sync` | `api/dives/sync/route.ts` | `POST` del fichero de Diving Log en crudo, con el token de un programa conectado; importa lo nuevo y responde los totales (`docs/tecnico.md`, "Sincronización de Diving Log") |
 | `/api/health` | `api/health/route.ts` | Estado de la conexión a la base de datos |
-| `/api/oauth/token` | `api/oauth/token/route.ts` | `POST` de formulario: canje del código (con PKCE) y refresco; responde los tokens o un error RFC 6749 |
+| `/api/oauth/device` | `api/oauth/device/route.ts` | `POST` de formulario (RFC 8628): da a un programa sus dos códigos |
+| `/api/oauth/token` | `api/oauth/token/route.ts` | `POST` de formulario: canje del código (con PKCE) o del de un programa, y refresco; responde los tokens o un error RFC 6749 |
 | `/api/oauth/revoke` | `api/oauth/revoke/route.ts` | `POST` de formulario (RFC 7009): revoca un token; siempre 200, salvo 429 pasadas 20 por minuto e IP |
 | `/.well-known/oauth-authorization-server` | `.well-known/oauth-authorization-server/route.ts` | Metadatos del servidor de autorización (RFC 8414) |
 | `/.well-known/oauth-protected-resource` y `…/api/mcp` | `.well-known/oauth-protected-resource/route.ts` y `.well-known/oauth-protected-resource/api/mcp/route.ts` | Metadatos del recurso protegido (RFC 9728) |
 | `/api/mcp` | `api/mcp/route.ts` | Servidor MCP de los agentes: `POST` con token bearer; `GET` y `DELETE`, 405 (`docs/tecnico.md`, "Servidor MCP") |
 
-Las rutas de OAuth y `/api/mcp` responden 503 si `AUTH_URL` no es una URL `https` (`docs/tecnico.md`).
+Las rutas de OAuth, `/api/mcp` y `/api/dives/sync` responden 503 si `AUTH_URL` no es una URL `https` (`docs/tecnico.md`).
 
 ### Formularios, borrado y estados
 

@@ -50,10 +50,10 @@
     "postinstall": "node -e \"try{require.resolve('patch-package')}catch(e){process.exit(0)};require('child_process').execSync('npx patch-package',{stdio:'inherit'})\""
   },
   "allowScripts": {
-    "@prisma/engines@7.9.1": true,
-    "better-sqlite3@13.0.2": true,
+    "@prisma/engines@7.10.1": true,
+    "better-sqlite3": false,
     "esbuild@0.28.1": true,
-    "prisma@7.9.1": true,
+    "prisma@7.10.1": true,
     "unrs-resolver@1.12.2": true
   },
   "devDependencies": {

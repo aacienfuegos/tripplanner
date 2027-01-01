@@ -1,7 +1,7 @@
 import type { NextAuthConfig } from "next-auth";
 import Google from "next-auth/providers/google";
 import GitHub from "next-auth/providers/github";
-import { safeCallbackUrl } from "@/lib/oauth/callback-url";
+import { DEVICE_PATH, safeCallbackUrl } from "@/lib/oauth/callback-url";
 
 const providers: NextAuthConfig["providers"] = [];
 
@@ -41,6 +41,7 @@ export const authConfig: NextAuthConfig = {
       if (nextUrl.pathname === "/oauth/authorize") {
         signIn.searchParams.set("callbackUrl", safeCallbackUrl(nextUrl.pathname + nextUrl.search));
       }
+      if (nextUrl.pathname === DEVICE_PATH) signIn.searchParams.set("callbackUrl", DEVICE_PATH);
       return Response.redirect(signIn);
     },
   },

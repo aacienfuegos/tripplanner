@@ -18,9 +18,9 @@ vi.mock("@/lib/geocode-items", () => ({
   geocodeDiveSite: vi.fn(),
 }));
 
-const diveLogCreate = vi.fn();
+const diveLogCreate = vi.fn().mockResolvedValue({ id: "new-dive", diveNumber: 0 });
 const diveLogUpdate = vi.fn();
-const diveLogDelete = vi.fn();
+const diveLogDelete = vi.fn(async (..._args: unknown[]) => ({ externalId: null }));
 const diveLogFindMany = vi.fn();
 const diveLogFindUnique = vi.fn();
 const diveSiteFindUnique = vi.fn();
@@ -30,6 +30,8 @@ const diveEquipmentFindMany = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    // Interactive transactions, on the same mock.
+    $transaction: async (work: (tx: unknown) => Promise<unknown>) => work((await import("@/lib/prisma")).prisma),
     diveLog: {
       create: (...args: unknown[]) => diveLogCreate(...args),
       update: (...args: unknown[]) => diveLogUpdate(...args),

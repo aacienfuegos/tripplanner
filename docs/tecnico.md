@@ -46,6 +46,22 @@ recoge solo lo que no está allí y sale del código.
   `apps/web/package.json`. `shadcn` es una de esas CLI: en `dependencies` metía en la imagen su
   árbol (`@modelcontextprotocol/sdk`, `express`, `body-parser`), que el gate de Trivy acaba
   encontrando con CVE (#393).
+- **La imagen lleva dentro el motor de migraciones de Prisma.** Lo baja el script de instalación de
+  `@prisma/engines` durante el build. npm 12, el de la imagen, solo ejecuta los scripts de las versiones
+  apuntadas en `allowScripts` (`package.json` raíz): **al subir Prisma, `esbuild` o `unrs-resolver` hay que
+  subir también ahí la versión**, también en los PR de Dependabot. Si no, `npm ci --strict-allow-scripts`
+  para el build. `better-sqlite3` va denegado porque su paquete ya trae el binario compilado.
+  `scripts/comprobar-migraciones.sh <imagen>` aplica las migraciones a una base vacía sin salida a
+  internet; corre en cada PR (`ci.yml`), antes de publicar staging y en `.github/actions/probar-imagen/`.
+- **Los ficheros de Diving Log se leen en otro proceso.** Uno manipulado puede bloquear SQLite o
+  agotar la memoria, y `better-sqlite3` es síncrono. `apps/web/src/lib/divinglog-reader.ts` arranca
+  `apps/web/workers/divinglog-reader.mjs` sin shell ni variables de entorno, con 256 MB de memoria de
+  JavaScript, y lo mata a los 10 segundos o a los 64 MB de salida. Lee de uno en uno en todo el
+  servidor, con una cola de 5. Solo admite tablas normales, sin columnas generadas, y pide cada texto
+  solo si no pasa del máximo. El `Dockerfile` copia `workers/` y ejecuta
+  `workers/check-divinglog-reader.mjs` durante el build: si falta el fichero o el addon, el build
+  para. Las tablas y columnas están en `workers/divinglog-tables.mjs`; `workers/` es JavaScript
+  plano y no puede importar nada de `src/`.
 - **El gate de `npm audit` necesita red.** `scripts/npm-audit.mjs` cruza cada entrada del lockfile
   que no es un workspace con su manifiesto de `registry.npmjs.org` (aristas y `hasInstallScript`),
   porque `npm ci` monta el árbol con lo que dice el lockfile. Si el registry no responde, falla
@@ -100,6 +116,8 @@ usan la misma capa con el actor de agente (ver "Servidor MCP").
   `apps/web/src/lib/duplicates.ts`; `checkDuplicates` de la importación IA usa las de sus seis
   secciones, y las herramientas de crear de los agentes, todas
   (`apps/web/src/lib/services/agent-duplicates.ts`). La web no busca duplicados al crear.
+  Los nombres se comparan con `isFuzzyMatch` (`apps/web/src/lib/fuzzy-match.ts`, copiada en
+  `apps/android/src/db/import.ts`): si los dos llevan números y no son los mismos, son distintos.
 - **Registro y marca** (`apps/web/src/lib/services/audit.ts`): con un agente, la escritura y su
   entrada de `AgentAuditEntry` van en una transacción interactiva; en una edición, la entrada
   guarda los campos que cambian con su valor de antes y de después, sin los que deriva el propio
@@ -129,7 +147,8 @@ condiciona el despliegue y el mantenimiento (`apps/web/src/lib/oauth/`).
   minuto y cliente, contando solo las fallidas y mirado después de comprobar la credencial, así
   que un código o un refresco válidos nunca reciben 429 por el cliente. `/api/oauth/revoke`: 20
   por minuto e IP, antes de leer el cuerpo. `/oauth/authorize`: 30 por minuto e IP. La IP sale de
-  `CF-Connecting-IP` y, si falta, de `X-Real-IP`. Valen para el contenedor único de hoy: se
+  `CF-Connecting-IP` y, si falta, de `X-Real-IP`; las IPv6 cuentan por su `/64`. `/api/oauth/device`:
+  10 por minuto e IP. Escribir un código en `/oauth/device`: 5 fallos cada 10 minutos y usuario. Valen para el contenedor único de hoy: se
   reinician con él y, con varias réplicas, habría que moverlos a la base de datos.
 - **Salida a Internet nueva: CIMD** (`apps/web/src/lib/oauth/cimd.ts`). Un `client_id` con forma de
   URL `https` hace que el servidor descargue ese documento, con `node:https`: solo el puerto 443,
@@ -143,15 +162,47 @@ condiciona el despliegue y el mantenimiento (`apps/web/src/lib/oauth/`).
 - **Logs.** Las rutas de OAuth no registran cabeceras, cuerpos, URL con query ni valores de token
   o código, tampoco los inválidos. Un error inesperado se registra con su clase
   (`[oauth/token] server_error`), no con su mensaje.
+- **Flujo de dispositivo** (RFC 8628, `apps/web/src/lib/oauth/device.ts`). Un solo cliente público,
+  `tripplanner-divelog-sync`, para todos los programas y usuarios. Su permiso, `dives:import`, no está
+  en `SCOPES` ni en los metadatos, para que ningún cliente MCP lo pida, y sus tokens van ligados a
+  `${AUTH_URL}/api/dives/sync`: no valen en `/api/mcp`, ni los del MCP allí. `authorization_pending` y
+  `slow_down` no cuentan como fallos del cliente, que es compartido. Hay como mucho 1000 códigos
+  vivos: el siguiente quita el más antiguo que nadie haya escrito.
 - **Metadatos.** Se escriben a mano en `apps/web/src/lib/oauth/config.ts`. Del SDK de MCP, el
   servidor de autorización no usa nada.
+
+## Sincronización de Diving Log
+
+`POST /api/dives/sync` recibe el fichero SQLite en crudo (`application/octet-stream`) con el token de
+un programa conectado (`apps/web/src/app/api/dives/sync/route.ts`).
+
+- **Límites.** 12 subidas por hora y usuario, una importación a la vez en todo el servidor, 50 MB y 60
+  segundos para recibirlo. Va a un directorio temporal propio que se borra siempre.
+- **Respuesta.** `{ imported, existing, pending, deferred, discarded }`, cada uno con `dives`, `sites`,
+  `certifications` y `trips`. `pending` son las filas del fichero que esperan al usuario, también de
+  subidas anteriores; `deferred`, las que no han cabido y entrarán en la siguiente. Un viaje del que no
+  ha entrado ninguna inmersión no se cuenta.
+- **Errores.** 400 (`empty_file`, `unrecognized_file`, `empty_payload`, `limit_exceeded` con `limit`),
+  401, 403 (`Origin` ajeno), 408, 413, 415 y 429 con `Retry-After`. En los logs, solo la clase.
+- **Topes** (`SYNC_LIMITS` en `apps/web/src/lib/services/dive-sync.ts`). Por subida, 1.000.000 de
+  muestras de perfil nuevas, contadas antes de decodificarlas: las inmersiones que no caben quedan en
+  `deferred`. Por usuario, 5.000.000 de muestras, 10.000 inmersiones, 5.000 sitios y 500
+  certificaciones importadas, y 500 pendientes; solo dan error si la subida añade algo. Las inmersiones
+  y certificaciones repetidas que no caben entre los pendientes también quedan en `deferred`. Comparar
+  los nombres de los sitios nuevos con los escritos a mano tiene 20 segundos; si no bastan, no entra
+  nada y `limit` es `time`.
+- **Bloqueo.** Importar y resolver un pendiente toman el mismo `pg_advisory_xact_lock` del usuario, no
+  su fila. Antes de confirmar se relee que la conexión sigue sin revocar y el usuario, `APPROVED`.
+- **Qué se puede deducir.** El permiso no lee el logbook, pero con los totales se puede averiguar,
+  probando, si hay una inmersión a una hora, un sitio con un nombre o una certificación. Está aceptado:
+  la pantalla dice que no puede ver ni borrar el logbook y no promete más.
 
 ## Servidor MCP
 
 Lo que pueden hacer los agentes está en `docs/producto.md`, "Acceso de agentes (MCP)". Aquí, cómo
 está hecho (`apps/web/src/lib/mcp/` y `apps/web/src/app/api/mcp/route.ts`).
 
-- **SDK.** `@modelcontextprotocol/server` 2.4.0, versión exacta en `dependencies` de
+- **SDK.** `@modelcontextprotocol/server` 2.6.0, versión exacta en `dependencies` de
   `apps/web/package.json`: entra en la imagen. Ya estaba en el lockfile como dependencia de
   desarrollo de `shadcn`; trae `@modelcontextprotocol/core` y usa el `zod` de la web.
 - **Sin estado.** La pasarela de Paperclip habla la revisión `2025-11-25`, que el SDK sirve con
@@ -163,7 +214,8 @@ está hecho (`apps/web/src/lib/mcp/` y `apps/web/src/app/api/mcp/route.ts`).
   token en la query; el token bearer con `requireBearerAuth` del SDK y el verificador propio
   (`mcpTokenVerifier` en `apps/web/src/lib/oauth/verify.ts`), que da 401 con `resource_metadata`
   (y `error="invalid_token"` si había token); 429 con `Retry-After` pasadas 120 llamadas por minuto
-  y conexión; un cuerpo de más de 1 MB, 413; y un `tools/call` de una herramienta del catálogo
+  y conexión, donde cada mensaje de un lote JSON-RPC cuenta como una llamada (si el lote no cabe
+  entero, no se ejecuta nada); un cuerpo de más de 1 MB, 413; y un `tools/call` de una herramienta del catálogo
   cuyo scope no tiene la conexión, 403 `insufficient_scope` con el scope que falta, sin ejecutar
   nada (en un lote, basta con una). `create_trip` y `update_trip` con una lista de viajes, 403
   `forbidden` sin desafío: no se arregla pidiendo más scopes.
@@ -274,8 +326,10 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   peticiones reales; las carreras contra PostgreSQL se comprueban en staging. Las llamadas MCP las
   hace `apps/web/src/__tests__/helpers/mcp-client.ts` contra la ruta, como la pasarela de
   Paperclip; las herramientas, una a una, van sobre `fake-service-db.ts`.
-- Android y `packages/shared`: no tienen tests propios ni script `test` en su `package.json`. Los
-  esquemas compartidos se prueban desde `apps/web/src/__tests__/`.
+- Android: no tiene tests unitarios ni script `test`. La app compilada se prueba en un emulador (ver
+  "Prueba de Android en el emulador").
+- `packages/shared`: no tiene tests propios. Los esquemas compartidos se prueban desde
+  `apps/web/src/__tests__/`.
 
 ### Pruebas e2e (web)
 
@@ -286,8 +340,16 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   inmersión vinculada a un viaje, cambio de idioma, desborde horizontal a 390 px, aprobación desde
   `/admin` y el usuario de pruebas (`06-usuario-pruebas`: contraseña errónea, entrada hasta
   `/dashboard`, sin acceso a `/admin` y revocación y denegación desde `/admin` con su sesión
-  abierta; al final lo vuelve a aprobar). `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
+  abierta; al final lo vuelve a aprobar) y la selección múltiple del equipaje con búsqueda y filtro
+  (`07-equipaje-seleccion`) y la pantalla de consentimiento a 390 px en los dos idiomas
+  (`08-consentimiento`), la importación del logbook desde la web y que la web responda mientras lee un
+  fichero hostil (`09-importar-logbook`, también contra la imagen) y conectar un programa,
+  sincronizar, las carreras contra PostgreSQL, lo pendiente en los dos idiomas y 500 inmersiones en
+  menos de un minuto (`10-sincronizar-logbook`). `e2e/global-setup.ts` inserta los dos usuarios `PENDING` que usan; la sesión del
   `PENDING` la firma `e2e/support/auth.ts` con el `AUTH_SECRET` del servidor de la prueba.
+- El consentimiento exige un `AUTH_URL` https, así que `playwright.config.ts` arranca además el mismo
+  build en el puerto 3100 con `AUTH_URL=https://localhost:3100`; se visita por http. Lo usan
+  `08-consentimiento` y `10-sincronizar-logbook`, que se saltan contra una imagen Docker.
 - En local, la primera vez, `npx playwright install chromium` desde `apps/web/`. Antes de cada
   pasada, una base desechable recién migrada y sembrada (`npx prisma migrate deploy` y
   `npx prisma db seed`): el flujo de buceo cuenta con las inmersiones del seed y espera la nº 11.
@@ -303,7 +365,7 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   artefacto `e2e-imagen`. Sus variables son las mismas de `ci.yml`: si cambian allí, cambian en
   `action.yml` y en `arrancar.sh`.
 - Qué se corta: en el navegador, la fixture de `e2e/support/fixtures.ts` aborta todo lo que no
-  vaya a `http://localhost:3000` y la prueba falla si lo abortado no está en `ALLOWED_BLOCKED_HOSTS`
+  vaya a `http://localhost:3000` o `http://localhost:3100` y la prueba falla si lo abortado no está en `ALLOWED_BLOCKED_HOSTS`
   (`e2e/support/network.ts`, las dos de teselas). Desde el servidor, en la CI, el paso "Cortar
   terceros en el servidor" resuelve a `127.0.0.1` y `::1` Nominatim, `open.er-api.com`, Resend y las
   teselas; en local ese corte no existe y el servidor sí sale a esos orígenes. Contra una imagen, el
@@ -312,6 +374,35 @@ base de datos de Android depende de `country-names.ts` en su migración 7
 - Qué deja la CI: el artefacto `e2e` del run, 14 días, con el informe HTML (`playwright-report/`)
   y las capturas (`test-results/`) siempre, y trazas y vídeo solo de las pruebas que fallan. Lleva
   solo datos del seed y los ficticios de las pruebas (prefijo `E2E`, emails `@example.test`).
+
+### Prueba de Android en el emulador
+
+- Dónde: `scripts/android-ci/`. `.github/workflows/android-ci.yml` solo prepara la máquina y los
+  llama. Corre en los PR a `develop` y `main` que cambian `apps/android/`, `packages/shared/`,
+  `package.json`, `package-lock.json`, esos scripts o el workflow. No es un check obligatorio: con el
+  filtro de rutas, los demás PR se quedarían esperándolo.
+- `compilar.sh <base|cabeza> <variante> <salida>`: `npm ci`, `expo prebuild` con la plantilla del
+  `expo` instalado y `assembleRelease` solo para `x86_64`. La cabeza es la mezcla del PR con su rama
+  de destino, como en `ci.yml`; la base, esa rama sin el PR. Las APK van firmadas con la clave de
+  depuración pública de la plantilla, así que una se instala sobre la otra. No se publican.
+- `emulador.sh <variante> <APK> <resultados>`: pasa los tests de los propios scripts
+  (`pantalla.test.mjs`), crea un emulador con la imagen AOSP de Android 16, sin Google Play, y lanza
+  `prueba.mjs`.
+- `prueba.mjs`: maneja la app con `adb` y `uiautomator`. Con la APK de la base crea un viaje y un
+  vuelo con referencia cifrada y fecha del selector; instala encima la de la cabeza y comprueba que
+  siguen. Después abre las pestañas del viaje, la hoja "Más", el mapa, los ajustes y los enlaces
+  `tripplanner://` o `sub://`. En `dive-public`, también las pestañas de buceo y `/pro` sin Google
+  Play; en `full`, la copia de seguridad: guardar, importar tras borrar los datos y compartir.
+- Qué la pone en rojo: un texto esperado que no aparece, el proceso de la app que se cierra, un
+  `FATAL EXCEPTION`, un fallo nativo o un ANR de la app, y cualquier error de `ReactNativeJS` en
+  `logcat`. Si falla un paso que abre la app desde cero, los demás se prueban igual y el job acaba en
+  rojo.
+- Busca los textos en español tal como se ven: si cambia uno de los que usa, se cambia también en
+  `prueba.mjs`.
+- Red: el mapa baja Leaflet de unpkg y las teselas de OpenFreeMap. Si unpkg no responde al runner, el
+  contenido del mapa queda en aviso. El vuelo va entre códigos IATA y no llama a Nominatim.
+- Qué deja: los artefactos `android-full` y `android-dive-public`, 14 días, con las capturas,
+  `logcat.txt` y, si falla, el volcado de la pantalla. Solo datos inventados.
 
 ## Despliegue
 
@@ -322,8 +413,8 @@ repo, con tres trabajos:
   sha256. No usa la caché de capas: la de un PR la escriben también sus commits anteriores, y una
   capa sin revisar acabaría en la imagen que se promueve.
 - *Probar* (`contents: read`): comprueba el sha256, carga la imagen y le pasa
-  `.github/actions/probar-imagen/`: Trivy, el contenedor con su entrypoint real contra el Postgres del
-  trabajo, `scripts/hotfix-comprobar.sh` y las e2e. Tampoco usa cachés: su resultado decide si la
+  `.github/actions/probar-imagen/`: Trivy, las migraciones sin salida a internet, el contenedor con su
+  entrypoint real contra el Postgres del trabajo, `scripts/hotfix-comprobar.sh` y las e2e. Tampoco usa cachés: su resultado decide si la
   imagen se publica.
 - *Publicar*: comprueba el sha256, sube `ghcr.io/aacienfuegos/tripplanner:hotfix-<árbol>` y atesta su
   digest. No lleva `checkout` ni ejecuta nada del repo o de la imagen. `<árbol>` es
@@ -341,8 +432,8 @@ la misma acción por su digest.
 **Atestación de la imagen de producción.** En `deploy-production.yml`, el trabajo `atestar` firma con
 `actions/attest` el digest que ha quedado en `latest`, el promovido o el que ha dado el `docker push`, y
 sube la atestación a GitHub y a `ghcr.io`. Si la imagen se ha construido ahí, espera a que pase `probar`.
-Es el único trabajo con `id-token: write` y no lleva `checkout` ni ejecuta nada del repo o de la imagen.
-La imagen de staging no se atesta. Para comprobar un digest antes de desplegarlo:
+Es el único trabajo de ese workflow con `id-token: write` y no lleva `checkout` ni ejecuta nada del repo
+o de la imagen. Para comprobar un digest antes de desplegarlo:
 
 ```bash
 gh attestation verify oci://ghcr.io/aacienfuegos/tripplanner@sha256:<digest> \
@@ -350,6 +441,21 @@ gh attestation verify oci://ghcr.io/aacienfuegos/tripplanner@sha256:<digest> \
   --signer-workflow aacienfuegos/tripplanner/.github/workflows/deploy-production.yml \
   --source-ref refs/heads/main
 ```
+
+**Atestación de la imagen de staging.** En el push a `develop`, el trabajo `atestar` de
+`deploy-staging.yml` firma igual, y con las mismas condiciones, el digest que ha dado el `docker push` de
+`:staging`. Si otro push cancela el run entre el `docker push` y la firma, `:staging` queda sin firmar
+hasta el build siguiente. Para comprobar un digest de staging:
+
+```bash
+gh attestation verify oci://ghcr.io/aacienfuegos/tripplanner@sha256:<digest> \
+  --repo aacienfuegos/tripplanner \
+  --signer-workflow aacienfuegos/tripplanner/.github/workflows/deploy-staging.yml \
+  --source-ref refs/heads/develop
+```
+
+Para producción, exige siempre `deploy-production.yml` y `refs/heads/main`: sin ellos se aceptaría una
+imagen de staging, que está firmada por el mismo repositorio.
 
 Entornos y ramas: `CLAUDE.md`, secciones "Entornos web", "Estrategia de ramas" y "Hotfix".
 

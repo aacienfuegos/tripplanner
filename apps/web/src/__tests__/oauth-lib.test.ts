@@ -70,7 +70,43 @@ describe("tokens", () => {
   });
 });
 
+describe("clientIp with IPv6", () => {
+  const ip = (value: string) => clientIp(new Headers({ "cf-connecting-ip": value }));
+
+  it("counts a whole /64 as one, however it is written", () => {
+    expect(ip("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toBe("2001:db8:1:2::/64");
+    expect(ip("2001:DB8:1:2::1")).toBe("2001:db8:1:2::/64");
+    expect(ip("2001:0db8:0001:0002::9")).toBe("2001:db8:1:2::/64");
+    expect(ip("2001:db8:1:3::1")).not.toBe(ip("2001:db8:1:2::1"));
+    expect(ip("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(ip("::1")).toBe("0:0:0:0::/64");
+  });
+
+  it("keeps a mapped IPv4 as that address", () => {
+    expect(ip("::ffff:192.0.2.7")).toBe("192.0.2.7");
+  });
+});
+
+describe("RateLimiter.forget", () => {
+  it("takes back only the call it is given", () => {
+    const limiter = new RateLimiter(2, 1000);
+    limiter.hit("k", 1);
+    limiter.hit("k", 2);
+    limiter.forget("k", 2);
+    limiter.forget("k", 99);
+    expect(limiter.hit("k", 3).limited).toBe(false);
+    expect(limiter.hit("k", 4).limited).toBe(true);
+  });
+});
+
 describe("safeCallbackUrl", () => {
+  it("accepts the device page, exactly", () => {
+    expect(safeCallbackUrl("/oauth/device")).toBe("/oauth/device");
+    for (const other of ["/oauth/device?user_code=BCDF-GHJK", "/oauth/device/", "/oauth/device/../x", "//oauth/device", "/oauth/device#a"]) {
+      expect(safeCallbackUrl(other)).toBe("/dashboard");
+    }
+  });
+
   it("keeps a relative path to the authorization endpoint", () => {
     expect(safeCallbackUrl("/oauth/authorize?client_id=tpc_x&state=a%20b")).toBe(
       "/oauth/authorize?client_id=tpc_x&state=a%20b",
@@ -109,6 +145,15 @@ describe("RateLimiter", () => {
     expect(limiter.peek("k", 0).limited).toBe(false);
     limiter.record("k", 0);
     expect(limiter.peek("k", 1).limited).toBe(true);
+  });
+
+  it("several calls at once go in all or none, and the wait is for as many as they need", () => {
+    const limiter = new RateLimiter(3, 60_000);
+    expect(limiter.hit("k", 0).limited).toBe(false);
+    expect(limiter.hit("k", 10_000).limited).toBe(false);
+    expect(limiter.hit("k", 20_000, 3)).toEqual({ limited: true, retryAfterSeconds: 50 });
+    expect(limiter.hit("k", 20_000).limited).toBe(false);
+    expect(limiter.hit("empty", 0, 4)).toEqual({ limited: true, retryAfterSeconds: 60 });
   });
 
   it("takes the address from CF-Connecting-IP, then X-Real-IP", () => {

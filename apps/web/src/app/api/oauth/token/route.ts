@@ -1,4 +1,5 @@
-import { NO_STORE, getOAuthConfig, notConfiguredResponse, type OAuthConfig } from "@/lib/oauth/config";
+import { DEVICE_CODE_GRANT, NO_STORE, getOAuthConfig, notConfiguredResponse, type OAuthConfig } from "@/lib/oauth/config";
+import { exchangeDeviceCode } from "@/lib/oauth/device";
 import {
   exchangeCode,
   readForm,
@@ -35,6 +36,11 @@ async function handle(config: OAuthConfig, params: URLSearchParams, now: Date): 
       if (!refreshToken || !clientId) return { ok: false, error: "invalid_request" };
       return rotateRefreshToken(config, { refreshToken, clientId, resource }, now);
     }
+    case DEVICE_CODE_GRANT: {
+      const deviceCode = params.get("device_code");
+      if (!deviceCode || !clientId) return { ok: false, error: "invalid_request" };
+      return exchangeDeviceCode(config, { deviceCode, clientId, resource }, now);
+    }
     case null:
       return { ok: false, error: "invalid_request" };
     default:
@@ -61,6 +67,10 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "server_error" }, { status: 500, headers: NO_STORE });
   }
   if (result.ok) return Response.json(result.body, { headers: NO_STORE });
+
+  // A device that is waiting hasn't failed. Its client is one for everybody:
+  // counted, the polls of some would answer 429 to the others.
+  if (result.error === "authorization_pending" || result.error === "slow_down") return tokenError(result.error);
 
   const clientId = params.get("client_id");
   if (clientId) {

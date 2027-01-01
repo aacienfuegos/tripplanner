@@ -5,6 +5,7 @@ import type { Actor } from "@/lib/services/actor";
 import { orNotFound, parseInput } from "@/lib/services/errors";
 import { auditedCreate, auditedDelete, auditedUpdate } from "@/lib/services/audit";
 import { toDate } from "@/lib/services/dates";
+import { deleteForGood } from "@/lib/services/dive-import-discards";
 
 export async function createDiveCertification(actor: Actor, input: DiveCertificationInput) {
   const data = parseInput(diveCertificationInputSchema, input);
@@ -35,7 +36,9 @@ export async function updateDiveCertification(actor: Actor, id: string, input: P
 
 export async function deleteDiveCertification(actor: Actor, id: string) {
   await auditedDelete(actor, { entity: "Certification", id }, (db) =>
-    orNotFound("Certification", db.diveCertification.delete({ where: { id, userId: actor.userId } })),
+    deleteForGood(db, actor.userId, "CERTIFICATION", (tx) =>
+      orNotFound("Certification", tx.diveCertification.delete({ where: { id, userId: actor.userId } })),
+    ),
   );
   revalidatePath("/dives");
 }

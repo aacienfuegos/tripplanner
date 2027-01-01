@@ -2,11 +2,12 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { es } from "@/i18n";
 import { requireEnv } from "./env";
-import { APP_ORIGIN } from "./network";
-import { TESTER } from "./users";
+import { APP_ORIGIN, OAUTH_AUTH_URL } from "./network";
+import { DEV_ADMIN, TESTER } from "./users";
 
 // Sobre http, Auth.js usa el nombre sin el prefijo __Secure-; es también la salt del JWE.
 const SESSION_COOKIE = "authjs.session-token";
+const SECURE_SESSION_COOKIE = `__Secure-${SESSION_COOKIE}`;
 
 export async function submitDevLogin(page: Page, email: string, password: string) {
   await page.goto("/auth/signin");
@@ -37,4 +38,15 @@ export async function usePendingSession(
     salt: SESSION_COOKIE,
   });
   await context.addCookies([{ name: SESSION_COOKIE, value, url: APP_ORIGIN, httpOnly: true, sameSite: "Lax" }]);
+}
+
+// El servidor con AUTH_URL https solo lee la cookie segura. Chromium la guarda y la manda por http
+// porque es localhost.
+export async function useOAuthServerSession(context: BrowserContext) {
+  const value = await encode({
+    token: { sub: DEV_ADMIN.id, name: DEV_ADMIN.name, email: DEV_ADMIN.email },
+    secret: requireEnv("AUTH_SECRET"),
+    salt: SECURE_SESSION_COOKIE,
+  });
+  await context.addCookies([{ name: SECURE_SESSION_COOKIE, value, url: OAUTH_AUTH_URL, httpOnly: true, sameSite: "Lax" }]);
 }

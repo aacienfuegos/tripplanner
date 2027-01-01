@@ -143,12 +143,14 @@ apps/web/
 
 # Infraestructura (en la raíz del monorepo)
 .github/workflows/
-├── ci.yml                  # PRs a develop/main: type check, tests, audit, build, smoke test
+├── ci.yml                  # PRs a develop/main: type check, tests, audit, build, smoke test, imagen y migraciones sin red
+├── android-ci.yml          # PRs a develop/main que tocan Android: compila la app y la prueba en un emulador
 ├── hotfix.yml              # PRs hotfix/* a main: construye, prueba y publica :hotfix-<árbol>
 ├── deploy-staging.yml      # Push a develop → build + push ghcr.io/.../tripplanner:staging
 ├── deploy-production.yml   # Push a main → promueve la imagen del hotfix o la construye y prueba (:latest)
 └── android-apk.yml         # Push a develop/main (o a mano) → APK firmadas en las pre-releases apk-develop/apk-main
-.github/actions/probar-imagen/  # Arranca una imagen y le pasa Trivy y las e2e
+.github/actions/probar-imagen/  # Arranca una imagen y le pasa Trivy, las migraciones sin red y las e2e
+scripts/android-ci/         # Lo que ejecuta android-ci.yml: compilar.sh, emulador.sh y prueba.mjs
 docker/
 ├── entrypoint.sh           # Prod: prisma migrate deploy + next start (WORKDIR=/app/apps/web)
 └── entrypoint.dev.sh       # Dev: prisma generate + migrate + next dev
@@ -218,7 +220,7 @@ Siempre ejecutar también `npx prisma generate` — la migración actualiza la D
 |---|---|---|---|
 | Local | `http://localhost:3000` | cualquiera | `npm run dev:web` |
 | Staging | `https://staging.TU_DOMINIO` | `develop` | Automático al hacer push a `develop` |
-| Producción | `https://TU_DOMINIO` | `main` | Automático vía Dockhand |
+| Producción | `https://TU_DOMINIO` | `main` | Manual: por digest atestado, con un plan que aprueba Andrés en el host (`projects/tripplanner.md` de homelab-docs) |
 
 ---
 
@@ -551,7 +553,7 @@ Para un arreglo urgente de seguridad en producción cuando `develop` lleva cambi
 7. Commit con prefijo convencional
 8. PR hacia `develop` con `Closes #N`
 9. Esperar CI (`Type check, tests y build`) — gate obligatorio
-10. Merge con squash → staging → revisar → PR `develop → main` **con merge commit** → deploy vía Dockhand
+10. Merge con squash → staging → revisar → PR `develop → main` **con merge commit** → deploy por digest atestado, con un plan que aprueba Andrés en el host (`projects/tripplanner.md` de homelab-docs)
 
 **Project board:** https://github.com/users/aacienfuegos/projects/1
 
@@ -565,7 +567,7 @@ Para un arreglo urgente de seguridad en producción cuando `develop` lleva cambi
 
 **Prompt en inglés**: los LLMs actuales siguen esquemas JSON con más precisión cuando las instrucciones están en inglés. Las fechas del viaje se incluyen en el prompt para que la IA resuelva años ambiguos ("15 de junio" → año correcto).
 
-**Fuzzy matching para duplicados**: normaliza los strings (quita diacríticos, puntuación, espacios extra) y aplica Levenshtein con umbral 85% sobre palabras ordenadas alfabéticamente. Esto cubre "Hotel Marriott" ↔ "Marriott Hotel". Los números de vuelo usan exact match (`IB1234 ≠ IB1235`).
+**Fuzzy matching para duplicados**: normaliza los strings (quita diacríticos, puntuación, espacios extra) y aplica Levenshtein con umbral 85% sobre palabras ordenadas alfabéticamente. Esto cubre "Hotel Marriott" ↔ "Marriott Hotel". Si los dos nombres llevan números y no son los mismos, no son duplicados ("Act 01" ≠ "Act 02"). Los números de vuelo usan exact match (`IB1234 ≠ IB1235`).
 
 **Future-proofing (web)**: en `import.ts`, los arrays de `createMany` están tipados como `Prisma.XCreateManyInput[]`. Si se añade un campo no-nullable al schema de Prisma sin actualizar el wizard, `tsc --noEmit` falla antes de que el código llegue a producción.
 

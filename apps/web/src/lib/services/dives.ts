@@ -13,6 +13,7 @@ import {
 } from "@/lib/services/access";
 import { NotFoundError, orNotFound, parseInput } from "@/lib/services/errors";
 import { auditedCreate, auditedUpdate } from "@/lib/services/audit";
+import { deleteForGood } from "@/lib/services/dive-import-discards";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -66,11 +67,11 @@ export async function createDiveLog(actor: Actor, input: DiveLogInput) {
       },
     }),
   );
-  await renumberDives(actor.userId);
+  const numbers = await renumberDives(actor.userId);
 
   revalidatePath("/dives");
   if (tripId) revalidatePath(`/trips/${tripId}/dives`);
-  return created;
+  return { ...created, diveNumber: numbers.get(created.id) ?? created.diveNumber };
 }
 
 // The web edits every field but the trip (that is link and unlink). An agent's
@@ -128,7 +129,9 @@ export async function updateDiveLog(actor: Actor, id: string, input: Partial<Div
 }
 
 export async function deleteDiveLog(actor: Actor, id: string) {
-  await orNotFound("Dive", prisma.diveLog.delete({ where: { id, userId: actor.userId } }));
+  await deleteForGood(prisma, actor.userId, "DIVE", (tx) =>
+    orNotFound("Dive", tx.diveLog.delete({ where: { id, userId: actor.userId } })),
+  );
   await renumberDives(actor.userId);
   revalidatePath("/dives");
 }
