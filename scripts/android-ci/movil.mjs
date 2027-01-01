@@ -239,11 +239,23 @@ export class Movil {
     return this.escribirEn(`el campo "${etiqueta}"`, (p) => campo(p, etiqueta), texto, opciones);
   }
 
-  // Con borrar, sustituye lo que hubiera en el campo.
+  // Con borrar, sustituye lo que hubiera en el campo. Un texto largo va en
+  // trozos, y cada uno espera a que se vea el anterior: de una vez, un emulador
+  // lento pierde el final.
   async escribirEn(descripcion, localizar, texto, { borrar = false } = {}) {
     // Va entre comillas simples en el shell del móvil: ni comillas simples ni %.
     if (!/^[A-Za-z0-9 .,:{}[\]"-]+$/.test(texto)) throw new Error(`Texto no admitido: ${texto}`);
     const mirar = () => this.hasta(descripcion, localizar);
+    let leido;
+    const quedaEscrito = async (esperado) => {
+      for (let i = 0; i < 6; i += 1) {
+        await esperar(500);
+        leido = (await mirar()).texto;
+        // Una contraseña se ve con puntos.
+        if (leido === esperado || /^[•*]+$/.test(leido) && leido.length === esperado.length) return true;
+      }
+      return false;
+    };
     for (let intento = 0; intento < 3; intento += 1) {
       const antes = await mirar();
       this.pulsarNodo(antes);
@@ -256,10 +268,14 @@ export class Movil {
           this.shell(`input keyevent ${Array(teclas).fill(tecla).join(" ")}`);
         }
       }
-      this.shell(`input text '${texto.replaceAll(" ", "%s")}'`);
-      await esperar(500);
-      const leido = (await mirar()).texto;
-      if (leido === texto || /^[•*]+$/.test(leido) && leido.length === texto.length) return;
+      let escrito = "";
+      for (const trozo of texto.match(/.{1,20}/g)) {
+        this.shell(`input text '${trozo.replaceAll(" ", "%s")}'`);
+        if (!await quedaEscrito(escrito + trozo)) break;
+        escrito += trozo;
+      }
+      if (escrito === texto) return;
+      console.log(`Intento ${intento + 1} de escribir en ${descripcion}: queda ${JSON.stringify(leido)}`);
     }
     throw new Error(`No se ha podido escribir en ${descripcion}`);
   }

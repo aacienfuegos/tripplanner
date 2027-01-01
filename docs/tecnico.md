@@ -394,7 +394,7 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   depuración pública de la plantilla, así que una se instala sobre la otra. No se publican. Falla si
   la cabeza lleva R8 activado.
 - `emulador.sh <variante> <APK> <resultados>`: pasa los tests de los propios scripts
-  (`pantalla.test.mjs`), crea un emulador con la imagen AOSP de Android 16, sin Google Play, y lanza
+  (`*.test.mjs`), crea un emulador con la imagen AOSP de Android 16, sin Google Play, y lanza
   `prueba.mjs`.
 - `prueba.mjs`: maneja la app con `adb` y `uiautomator`. Con la APK de la base crea un viaje y un
   vuelo con referencia cifrada y fecha del selector; instala encima la de la cabeza y comprueba que
