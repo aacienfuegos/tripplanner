@@ -69,13 +69,14 @@ export function campo(nodos, etiqueta) {
     .sort((a, b) => a.y1 - b.y1)[0];
 }
 
+const conLetras = (n) => [n, ...n.dentro].some((d) => /[\p{L}\p{N}]/u.test(d.texto + d.desc));
+
 // El botón redondo de añadir no tiene texto ni etiqueta de accesibilidad: es lo
 // único pulsable, cuadrado y sin letras de la esquina inferior derecha. El
 // icono es un carácter de uso privado, no una letra.
 export function botonAnadir(nodos) {
   const ancho = Math.max(0, ...nodos.map((n) => n.x2));
   const alto = Math.max(0, ...nodos.map((n) => n.y2));
-  const conLetras = (n) => [n, ...n.dentro].some((d) => /[\p{L}\p{N}]/u.test(d.texto + d.desc));
   return nodos
     .filter((n) => visible(n) && n.pulsable && !conLetras(n) && n.x > ancho * 0.7 && n.y > alto * 0.55)
     .filter((n) => {
@@ -83,6 +84,16 @@ export function botonAnadir(nodos) {
       return proporcion > 0.8 && proporcion < 1.25;
     })
     .sort((a, b) => b.y - a.y)[0];
+}
+
+// Los iconos de la derecha de la cabecera, de izquierda a derecha. Tampoco
+// tienen texto ni etiqueta.
+export function iconosDeCabecera(nodos) {
+  const ancho = Math.max(0, ...nodos.map((n) => n.x2));
+  const alto = Math.max(0, ...nodos.map((n) => n.y2));
+  return nodos
+    .filter((n) => visible(n) && n.pulsable && !conLetras(n) && n.x > ancho * 0.5 && n.y < alto * 0.15)
+    .sort((a, b) => a.x - b.x);
 }
 
 // Dónde pulsar un nodo. La barra de navegación del sistema va por encima de la

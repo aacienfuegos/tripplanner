@@ -1,6 +1,6 @@
 // Maneja el emulador con adb: pantalla, pulsaciones, logcat y capturas.
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as esperar } from "node:timers/promises";
 import { buscar, campo, fallosDeLaApp, leerPantalla, porId, puntoDePulsacion, tapado } from "./pantalla.mjs";
@@ -238,6 +238,19 @@ export class Movil {
       if (leido === texto || /^[•*]+$/.test(leido) && leido.length === texto.length) return;
     }
     throw new Error(`No se ha podido escribir en "${etiqueta}"`);
+  }
+
+  // Sin animación de por medio: hay que abrir la app después.
+  ponerTema(tema) {
+    this.parar();
+    this.shell(`cmd uimode night ${tema === "oscuro" ? "yes" : "no"}`);
+  }
+
+  // La misma pantalla en las dos versiones, con nombres que se emparejan solos.
+  capturarPareja(pantalla, tema, version) {
+    const carpeta = join(this.resultados, "comparar");
+    mkdirSync(carpeta, { recursive: true });
+    writeFileSync(join(carpeta, `${pantalla}-${tema}-${version}.png`), this.adb(["exec-out", "screencap", "-p"]));
   }
 
   capturar(nombre) {
