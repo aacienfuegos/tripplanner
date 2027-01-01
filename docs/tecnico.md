@@ -16,6 +16,12 @@ recoge solo lo que no está allí y sale del código.
 - **Módulos nativos de Android.** Las versiones de gesture-handler, reanimated, webview,
   async-storage, screens y safe-area-context las fija el SDK de Expo, no Dependabot (`CLAUDE.md`,
   sección ANDROID).
+- **R8 apagado en Android.** El SDK 58 de Expo activa R8 en las compilaciones de release, que quita el
+  código Java y Kotlin que cree que no se usa y puede romper lo que se carga por reflexión.
+  `apps/android/app.config.ts` lo deja apagado (`android.enableMinifyInReleaseBuilds=false` en el
+  `gradle.properties` que genera `expo prebuild`), como estaba hasta el SDK 57, y `compilar.sh` falla
+  si no lo está. Activarlo es un cambio aparte: reduce la APK, pero exige probar la compra con Google
+  Play.
 - **CSP con nonce en la web.** `apps/web/src/proxy.ts` genera un nonce por petición y fija la
   cabecera `Content-Security-Policy`: scripts con nonce y `strict-dynamic` (más `unsafe-eval` solo
   fuera de producción), estilos `unsafe-inline`, imágenes de cualquier origen `https:`,
@@ -384,22 +390,24 @@ base de datos de Android depende de `country-names.ts` en su migración 7
 - `compilar.sh <base|cabeza> <variante> <salida>`: `npm ci`, `expo prebuild` con la plantilla del
   `expo` instalado y `assembleRelease` solo para `x86_64`. La cabeza es la mezcla del PR con su rama
   de destino, como en `ci.yml`; la base, esa rama sin el PR. Las APK van firmadas con la clave de
-  depuración pública de la plantilla, así que una se instala sobre la otra. No se publican.
+  depuración pública de la plantilla, así que una se instala sobre la otra. No se publican. Falla si
+  la cabeza lleva R8 activado.
 - `emulador.sh <variante> <APK> <resultados>`: pasa los tests de los propios scripts
   (`pantalla.test.mjs`), crea un emulador con la imagen AOSP de Android 16, sin Google Play, y lanza
   `prueba.mjs`.
 - `prueba.mjs`: maneja la app con `adb` y `uiautomator`. Con la APK de la base crea un viaje y un
   vuelo con referencia cifrada y fecha del selector; instala encima la de la cabeza y comprueba que
-  siguen. Después abre las pestañas del viaje, la hoja "Más", el mapa, los ajustes y los enlaces
-  `tripplanner://` o `sub://`. En `dive-public`, también las pestañas de buceo y `/pro` sin Google
-  Play; en `full`, la copia de seguridad: guardar, importar tras borrar los datos y compartir.
+  siguen. Después abre las pestañas del viaje, la hoja "Más", el formulario de inmersión, el de punto de
+  inmersión, el de importar con IA, el mapa, los ajustes y los enlaces `tripplanner://` o `sub://`. En
+  `dive-public`, también las pestañas de buceo y `/pro` sin Google Play; en `full`, la copia de
+  seguridad: guardar, importar tras borrar los datos, compartir e importar una copia hecha con la base.
 - Qué la pone en rojo: un texto esperado que no aparece, el proceso de la app que se cierra, un
   `FATAL EXCEPTION`, un fallo nativo o un ANR de la app, y cualquier error de `ReactNativeJS` en
   `logcat`. Si falla un paso que abre la app desde cero, los demás se prueban igual y el job acaba en
   rojo.
 - Busca los textos en español tal como se ven: si cambia uno de los que usa, se cambia también en
   `prueba.mjs`. En los pasos que recorren las dos APK (los de "Base" y las funciones que comparten con
-  la cabeza: `irAViajes`, `crearDatos` y `comprobarDatos`), el patrón tiene que admitir el texto viejo
+  la cabeza: `irAViajes`, `crearDatos`, `comprobarDatos`, `fotografiar` y `guardarCopia`), el patrón tiene que admitir el texto viejo
   y el nuevo: si solo admite el nuevo, la base sale en rojo.
 - Barra de navegación: con botones y con gestos, la prueba exige que el "+" de "Viajes", las filas de
   la hoja "Más" y el botón de guardar un vuelo queden enteros por encima de ella. Un `Modal` a pantalla
@@ -408,7 +416,8 @@ base de datos de Android depende de `country-names.ts` en su migración 7
 - Red: el mapa baja Leaflet de unpkg y las teselas de OpenFreeMap. Si unpkg no responde al runner, el
   contenido del mapa queda en aviso. El vuelo va entre códigos IATA y no llama a Nominatim.
 - Qué deja: los artefactos `android-full` y `android-dive-public`, 14 días, con las capturas,
-  `logcat.txt` y, si falla, el volcado de la pantalla. Solo datos inventados.
+  `logcat.txt` y, si falla, el volcado de la pantalla. En `comparar/`, las de inicio, viaje, mapa,
+  buceo y ajustes por parejas, `-base` y `-cabeza`, en claro y en oscuro. Solo datos inventados.
 
 ## Despliegue
 

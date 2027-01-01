@@ -50,7 +50,7 @@ export default function BackupPasswordModal({ mode, visible, busy, onClose, onSu
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
-      onRequestClose={() => !busy && onClose()}
+      onRequestClose={() => { if (!busy) onClose(); }}
     >
       <ModalScreen>
         {busy ? (

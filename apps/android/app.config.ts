@@ -1,4 +1,5 @@
 import type { ExpoConfig, ConfigContext } from "expo/config";
+import { withGradleProperties } from "expo/config-plugins";
 
 type AppVariant = "full" | "dive-public";
 
@@ -64,13 +65,24 @@ const VARIANTS: Record<
   },
 };
 
+// Expo activa R8 en release desde el SDK 58 y puede quitar código que se usa por
+// reflexión. Ver "R8 apagado en Android" en docs/tecnico.md.
+const R8_PROPERTY = "android.enableMinifyInReleaseBuilds";
+
+const withoutR8 = (config: ExpoConfig): ExpoConfig =>
+  withGradleProperties(config, (mod) => {
+    mod.modResults = mod.modResults.filter((item) => item.type !== "property" || item.key !== R8_PROPERTY);
+    mod.modResults.push({ type: "property", key: R8_PROPERTY, value: "false" });
+    return mod;
+  });
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const variant = VARIANTS[APP_VARIANT];
   const name = APP_CHANNEL === "develop" ? `${variant.name} dev` : variant.name;
   const androidPackage =
     APP_CHANNEL === "local" ? variant.androidPackage : `${variant.androidPackage}.${APP_CHANNEL}`;
 
-  return {
+  return withoutR8({
     ...config,
     name,
     slug: variant.slug,
@@ -121,5 +133,5 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       channel: APP_CHANNEL,
       commit: APP_COMMIT,
     },
-  };
+  });
 };

@@ -229,20 +229,20 @@ Siempre ejecutar también `npx prisma generate` — la migración actualiza la D
 ### Stack
 
 Los paquetes `expo-*` van versionados con el número del SDK, así que todos son
-`~57.0.x` — no son versiones independientes que se puedan subir por separado.
+`~58.x` — no son versiones independientes que se puedan subir por separado.
 
 | Tecnología | Versión |
 |---|---|
-| Expo SDK | 57 |
-| expo-router | ~57.0.x (file-based routing, como Next.js) |
-| expo-sqlite | ~57.0.x (DB local; usa WebAssembly en web — solo Android) |
-| react-native-reanimated | 4.5.1 (babel plugin: `react-native-worklets/plugin`) |
-| react-native-worklets | 0.10.1 (nuevo en reanimated v4 — no el de reanimated v3) |
+| Expo SDK | 58 |
+| expo-router | ~58.1.x (file-based routing, como Next.js) |
+| expo-sqlite | ~58.0.x (DB local; usa WebAssembly en web — solo Android) |
+| react-native-reanimated | 4.7.1 (babel plugin: `react-native-worklets/plugin`) |
+| react-native-worklets | 0.13.3 (nuevo en reanimated v4 — no el de reanimated v3) |
 | NativeWind | 4.2.x (Tailwind para React Native) |
-| React | 19.2.3 exacto (pinned — debe coincidir con react-native-renderer interno) |
-| React Native | 0.86.2 |
+| React | 19.3.0 exacto (pinned — debe coincidir con react-native-renderer interno) |
+| React Native | 0.88.2 |
 
-**Nota crítica:** `react@19.2.3` está pinned exacto en el root `package.json` via `overrides` + dep directa. react-native@0.86.2 bundlea su propio react-native-renderer — si la versión de React instalada difiere, la app arranca en negro sin error claro.
+**Nota crítica:** `react@19.3.0` está pinned exacto en el root `package.json` via `overrides` + dep directa. react-native@0.88.2 bundlea su propio react-native-renderer — si la versión de React instalada difiere, la app arranca en negro sin error claro.
 
 **Las versiones las manda el SDK, no Dependabot:** `node_modules/expo/bundledNativeModules.json` fija gesture-handler, reanimated, webview, async-storage, screens y safe-area-context. Comprobar con `npx expo install --check` antes de tocar cualquiera de esos paquetes; se actualizan con `npx expo install --fix` al subir de SDK. Ojo: hoy ese `--fix` deja dos copias de react-native en el árbol (ver issue #304).
 

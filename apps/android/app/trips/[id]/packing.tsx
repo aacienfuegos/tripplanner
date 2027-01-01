@@ -328,7 +328,7 @@ export default function PackingScreen() {
             <Text className="text-base font-semibold text-slate-700 dark:text-slate-200">{t.packingEmpty}</Text>
             <Text className="mt-1 text-xs text-slate-400 dark:text-slate-500 text-center px-8">{t.packingEmptyHint}</Text>
           </View>
-        ) : null}
+        ) : undefined}
         renderSectionHeader={({ section }) => renderSectionHeader(section)}
         renderSectionFooter={({ section }) => section.suitcase && statsOf(section.suitcase.id).total === 0 ? (
           <Text className="text-sm text-slate-400 dark:text-zinc-500 px-1 mb-2">{t.suitcaseEmpty}</Text>

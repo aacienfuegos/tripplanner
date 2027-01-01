@@ -85,7 +85,7 @@ export async function saveBackupToFolder(bytes: Uint8Array): Promise<boolean> {
   } catch {
     return false;
   }
-  directory.createFile(backupFileName(), MIME_TYPE).write(bytes);
+  await directory.createFile(backupFileName(), MIME_TYPE).write(bytes);
   return true;
 }
 
@@ -96,7 +96,7 @@ export async function shareBackup(bytes: Uint8Array): Promise<void> {
   directory.create({ idempotent: true });
   const file = new File(directory, backupFileName());
   try {
-    file.write(bytes);
+    await file.write(bytes);
     await Sharing.shareAsync(file.uri, { mimeType: MIME_TYPE });
   } finally {
     clearShareTemp();

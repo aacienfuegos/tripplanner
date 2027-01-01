@@ -40,6 +40,16 @@ cd apps/android
 plantilla=$(node -p "require.resolve('expo/template.tgz')")
 npx --no-install expo prebuild --platform android --no-install --template "$plantilla"
 
+# El SDK 58 de Expo activa R8 en release y app.config.ts lo apaga. En la base
+# solo se enseña: con el SDK 57 la propiedad no existe.
+propiedad=android.enableMinifyInReleaseBuilds
+minify=$(sed -n "s/^$propiedad=//p" android/gradle.properties)
+echo "$propiedad en $version: ${minify:-sin definir}"
+if [ "$version" = cabeza ] && [ "$minify" != false ]; then
+  echo "R8 tiene que estar apagado: $propiedad=false" >&2
+  exit 1
+fi
+
 cd android
 # Gradle reintenta los cortes de red y los 5xx, 408 y 429 de los repositorios,
 # pero por defecto se rinde en unos 3 s. Con 8 intentos aguanta unos 2 minutos.

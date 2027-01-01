@@ -8,7 +8,7 @@
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { botonAnadir, buscar, pestana, porId } from "./pantalla.mjs";
+import { botonAnadir, buscar, iconosDeCabecera, pestana, porId } from "./pantalla.mjs";
 import { Movil, esperar } from "./movil.mjs";
 
 const VARIANTES = {
@@ -29,8 +29,8 @@ const DESCRIPCION = "Datos inventados";
 const RUTA = /LIS\s+→\s+MAD/;
 const REFERENCIA = "E2EREF42";
 const CONTRASENA = "clavee2e2650";
-// Con la A delante sale la primera en el selector de ficheros.
-const CARPETA = "A-E2E-copias";
+// Con la A delante salen las primeras en el selector de ficheros.
+const CARPETAS = { base: "A-E2E-base", cabeza: "A-E2E-cabeza" };
 const BOTON_ACEPTAR = "android:id/button1";
 
 const movil = new Movil(config.paquete, resultados);
@@ -246,6 +246,74 @@ async function abrirMapa() {
   }
 }
 
+// Las mismas pantallas con la base y con la cabeza, para compararlas a ojo.
+async function fotografiar(version) {
+  try {
+    for (const tema of ["claro", "oscuro"]) {
+      movil.ponerTema(tema);
+      const foto = async (pantalla, espera = 1500) => {
+        await esperar(espera);
+        movil.comprobarSalud();
+        movil.capturarPareja(pantalla, tema, version);
+      };
+      await irAViajes();
+      await movil.ver(VIAJE, 90);
+      await foto("inicio");
+      await movil.pulsar(VIAJE);
+      await movil.ver(DESCRIPCION);
+      await foto("viaje");
+      await abrirMapa();
+      // Las teselas siguen llegando después de los botones del mapa.
+      await foto("mapa", 8000);
+      await movil.abrir(`${config.esquema}://dives`);
+      await movil.ver("Sin inmersiones", 90);
+      await foto("buceo");
+      await movil.abrir(`${config.esquema}://settings`);
+      await movil.ver("Sistema de unidades", 90);
+      await foto("ajustes");
+    }
+  } finally {
+    movil.ponerTema("claro");
+  }
+}
+
+// Las librerías de pantallas y márgenes afectan a todos los modales: se abre
+// uno de cada tipo que los demás pasos no abren.
+async function abrirModales() {
+  await movil.abrir(`${config.esquema}://dives`);
+  await movil.ver("Sin inmersiones", 90);
+  for (const [nombre, seccion, titulo] of [
+    ["inmersion", "Registro", "Añadir inmersión"],
+    ["punto", "Puntos", "Añadir punto de inmersión"],
+  ]) {
+    await irAPestana(seccion);
+    await esperar(1000);
+    await anadir();
+    await movil.ver(titulo);
+    const guardar = await movil.ver("Guardar");
+    movil.capturar(`modal-${nombre}`);
+    movil.comprobarALaVista(`"Guardar" de ${titulo}`, guardar);
+    movil.atras();
+    await movil.hasta(`${titulo} cerrado`, (p) => p.length > 0 && !buscar(p, titulo) && pestana(p, seccion));
+  }
+
+  await abrirViaje();
+  await movil.pulsar("Más secciones");
+  await movil.pulsar("Gastos del viaje");
+  await movil.ver("Sin gastos registrados");
+  // Mapa, importar con IA y editar.
+  await movil.pulsarSi("el botón de importar con IA", (p) => {
+    const iconos = iconosDeCabecera(p);
+    return iconos.length === 3 && iconos[1];
+  });
+  await movil.ver("1 · Copiar prompt");
+  const siguiente = await movil.ver("Ya tengo el JSON →");
+  movil.capturar("modal-importar-prompt");
+  movil.comprobarALaVista('"Ya tengo el JSON"', siguiente);
+  movil.pulsarNodo(siguiente);
+  await movil.ver("2 · Pegar resultado");
+}
+
 async function abrirEnlaces() {
   for (const enlace of [`${config.esquema}://settings`, `${config.esquema}://settings?x=%20`]) {
     await movil.abrir(enlace);
@@ -296,7 +364,7 @@ async function crearCopia() {
 
 // Lleva el selector del sistema hasta la carpeta de la prueba. Los nombres de
 // sus elementos llevan el id android:id/title; los de la ruta de arriba, no.
-async function entrarEnLaCarpeta() {
+async function entrarEnLaCarpeta(nombreCarpeta) {
   const enLista = (p, nombre) => p.find((n) => n.id === "android:id/title" && n.texto.toLowerCase() === nombre.toLowerCase());
   const almacenes = [
     movil.shell("settings get global device_name"),
@@ -305,41 +373,48 @@ async function entrarEnLaCarpeta() {
   ];
   for (let i = 0; i < 20; i += 1) {
     const p = movil.pantalla();
-    const carpeta = enLista(p, CARPETA);
+    const carpeta = enLista(p, nombreCarpeta);
     if (carpeta) {
       movil.pulsarNodo(carpeta);
-      await movil.hasta("la carpeta abierta", (q) => !enLista(q, CARPETA) && q.length > 0);
+      await movil.hasta("la carpeta abierta", (q) => !enLista(q, nombreCarpeta) && q.length > 0);
       return;
     }
     const almacen = almacenes.find((nombre) => enLista(p, nombre));
     const cajon = buscar(p, "Show roots");
+    // El selector se abre en la última carpeta usada, y dentro de una no hay
+    // cajón: se vuelve a la raíz del almacén por la ruta de arriba.
+    const raiz = porId(p, "com.android.documentsui:id/breadcrumb_text");
     if (almacen) {
       movil.pulsarNodo(enLista(p, almacen));
       almacenes.splice(almacenes.indexOf(almacen), 1);
     } else if (cajon) {
       movil.pulsarNodo(cajon);
+    } else if (raiz) {
+      movil.pulsarNodo(raiz);
     }
     await esperar(1500);
   }
   throw new Error("No se ha llegado a la carpeta en el selector de ficheros");
 }
 
-async function guardarCopia() {
+async function guardarCopia(version) {
+  const nombreCarpeta = CARPETAS[version];
   // En las dos ubicaciones que puede enseñar el selector.
-  movil.shell(`mkdir -p /sdcard/${CARPETA} /sdcard/Download/${CARPETA}`);
+  movil.shell(`mkdir -p /sdcard/${nombreCarpeta} /sdcard/Download/${nombreCarpeta}`);
   await crearCopia();
   await movil.pulsar("Guardar en una carpeta");
-  await entrarEnLaCarpeta();
+  await entrarEnLaCarpeta(nombreCarpeta);
   await aceptar();
   await movil.hasta("el permiso de la carpeta", (p) => porId(p, "android:id/message") && porId(p, BOTON_ACEPTAR));
   await aceptar();
   await movil.ver("Copia de seguridad", 60);
-  const orden = `find /sdcard/${CARPETA} /sdcard/Download/${CARPETA} -name '*.tpcopia' -size +0`;
+  const orden = `find /sdcard/${nombreCarpeta} /sdcard/Download/${nombreCarpeta} -name '*.tpcopia' -size +0`;
   for (let i = 0; i < 20 && !movil.shell(orden); i += 1) await esperar(500);
   if (movil.shell(orden).split("\n").filter(Boolean).length !== 1) throw new Error("No se ha guardado la copia, o está vacía");
 }
 
-async function recuperarCopia() {
+// Siempre con la cabeza. La copia puede ser suya o de la base.
+async function recuperarCopia(version) {
   movil.parar();
   movil.shell(`pm clear ${config.paquete}`);
   movil.ponerEnEspanol();
@@ -348,7 +423,7 @@ async function recuperarCopia() {
   movil.capturar("datos-borrados");
   await movil.pulsar("Ajustes");
   movil.pulsarNodo(await movil.bajarHasta("Importar copia"));
-  await entrarEnLaCarpeta();
+  await entrarEnLaCarpeta(CARPETAS[version]);
   await movil.pulsar(/^tripplanner-copia-[\d-]+\.tpcopia$/);
   await movil.escribir("Contraseña", CONTRASENA);
   await movil.pulsar("Importar");
@@ -387,6 +462,8 @@ async function prueba() {
     await movil.abrir();
     await movil.ver(esSub ? "Sin inmersiones" : VIAJE, 90);
   });
+  await pasoIndependiente("Base: capturas para comparar", () => fotografiar("base"));
+  const copiaDeLaBase = !esSub && await pasoIndependiente("Base: guardar una copia", () => guardarCopia("base"));
   await paso("Cabeza: arranque encima de la base", async () => {
     movil.parar();
     movil.instalar(join(apks, "cabeza.apk"));
@@ -394,7 +471,9 @@ async function prueba() {
     await movil.ver(esSub ? "Sin inmersiones" : VIAJE, 120);
   });
   await paso("Cabeza: siguen los datos", comprobarDatos);
+  await pasoIndependiente("Cabeza: capturas para comparar", () => fotografiar("cabeza"));
   await pasoIndependiente("Pestañas del viaje y hoja Más", recorrerViaje);
+  await pasoIndependiente("Modales de buceo y de importar con IA", abrirModales);
   await pasoIndependiente("Nada bajo la barra con botones", () => comprobarBordes("botones"));
   await pasoIndependiente("Nada bajo la barra con gestos", probarConGestos);
   await pasoIndependiente("Mapa", abrirMapa);
@@ -406,8 +485,11 @@ async function prueba() {
   } else {
     await pasoIndependiente("Copia: compartir", compartirCopia);
     // Importar borra antes los datos: solo si hay una copia de la que volver.
-    if (await pasoIndependiente("Copia: guardar en una carpeta", guardarCopia)) {
-      await pasoIndependiente("Copia: importar tras borrar los datos", recuperarCopia);
+    if (await pasoIndependiente("Copia: guardar en una carpeta", () => guardarCopia("cabeza"))) {
+      await pasoIndependiente("Copia: importar tras borrar los datos", () => recuperarCopia("cabeza"));
+    }
+    if (copiaDeLaBase) {
+      await pasoIndependiente("Copia: importar la hecha con la base", () => recuperarCopia("base"));
     }
   }
 }

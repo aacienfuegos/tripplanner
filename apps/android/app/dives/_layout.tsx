@@ -1,7 +1,7 @@
 import { Tabs } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "nativewind";
 import { useT } from "@/contexts/I18nContext";
+import TabBarIcon from "@/components/TabBarIcon";
 import ModuleSwitcherHeader from "@/components/ModuleSwitcherHeader";
 import SettingsHeaderButton from "@/components/SettingsHeaderButton";
 
@@ -30,14 +30,14 @@ export default function DivesTabsLayout() {
         name="index"
         options={{
           title: t.diveLogsTab,
-          tabBarIcon: ({ color, size }) => <Ionicons name="water-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <TabBarIcon name="water-outline" size={size} color={color} />,
         }}
       />
       <Tabs.Screen
         name="sites"
         options={{
           title: t.diveSitesTab,
-          tabBarIcon: ({ color, size }) => <Ionicons name="location-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <TabBarIcon name="location-outline" size={size} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -45,7 +45,7 @@ export default function DivesTabsLayout() {
         options={{
           headerRight: () => <SettingsHeaderButton />,
           title: t.diveEquipmentTab,
-          tabBarIcon: ({ color, size }) => <Ionicons name="briefcase-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <TabBarIcon name="briefcase-outline" size={size} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -53,7 +53,7 @@ export default function DivesTabsLayout() {
         options={{
           headerRight: () => <SettingsHeaderButton />,
           title: t.diveCertificationsTab,
-          tabBarIcon: ({ color, size }) => <Ionicons name="ribbon-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <TabBarIcon name="ribbon-outline" size={size} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -61,7 +61,7 @@ export default function DivesTabsLayout() {
         options={{
           headerRight: () => <SettingsHeaderButton />,
           title: t.diveStatsTab,
-          tabBarIcon: ({ color, size }) => <Ionicons name="stats-chart-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <TabBarIcon name="stats-chart-outline" size={size} color={color} />,
         }}
       />
       <Tabs.Screen name="equipment-detail" options={{ href: null }} />

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { botonAnadir, buscar, campo, fallosDeLaApp, leerPantalla, pestana, porId, puntoDePulsacion, tapado } from "./pantalla.mjs";
+import { botonAnadir, buscar, campo, fallosDeLaApp, iconosDeCabecera, leerPantalla, pestana, porId, puntoDePulsacion, tapado } from "./pantalla.mjs";
 
 const nodo = (a, dentro = "") => {
   const todo = { text: "", "resource-id": "", class: "android.view.View", "content-desc": "", clickable: "false", enabled: "true", ...a };
@@ -83,4 +83,16 @@ test("logcat: solo cuentan los fallos de la app", () => {
   assert.equal(fallosDeLaApp(linea("W", "ReactNativeJS", "aviso"), app).length, 0);
   assert.equal(fallosDeLaApp(linea("F", "DEBUG   ", `pid: 1, tid: 2, name: x  >>> ${app} <<<`), app).length, 1);
   assert.equal(fallosDeLaApp(linea("E", "ActivityManager", `ANR in ${app} (${app}/.MainActivity)`), app).length, 1);
+});
+
+test("ordena los iconos de la cabecera y deja fuera los botones con texto", () => {
+  const icono = (bounds) => nodo({ bounds, clickable: "true" }, nodo({ text: "\uf123", bounds }));
+  const p = pantalla(
+    icono("[20,100][80,160]"),
+    icono("[980,100][1040,160]"),
+    icono("[780,100][840,160]"),
+    icono("[880,100][940,160]"),
+    nodo({ text: "Ajustes", bounds: "[700,100][760,160]", clickable: "true" }),
+    icono("[900,2000][1040,2140]"));
+  assert.deepEqual(iconosDeCabecera(p).map((n) => n.x), [810, 910, 1010]);
 });
