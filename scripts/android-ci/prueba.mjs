@@ -323,7 +323,7 @@ async function compartirCopia() {
 }
 
 async function prueba() {
-  movil.preparar();
+  await movil.preparar();
   await paso("Base: arranque", async () => {
     movil.instalar(join(apks, "base.apk"));
     movil.ponerEnEspanol();
