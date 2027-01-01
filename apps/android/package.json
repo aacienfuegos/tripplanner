@@ -51,7 +51,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@babel/core": "^7.25.0",
+    "@babel/core": "^8.1.9",
     "@types/crypto-js": "^4.2.2",
     "@types/react": "~19.3.4",
     "babel-preset-expo": "~58.0.32",
