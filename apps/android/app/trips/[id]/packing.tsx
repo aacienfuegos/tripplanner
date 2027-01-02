@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { View, Text, SectionList, TouchableOpacity, Alert, Share } from "react-native";
+import { View, Text, SectionList, TouchableOpacity, Alert, Share, Keyboard } from "react-native";
 import { Tabs, useFocusEffect, useGlobalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -124,6 +124,12 @@ export default function PackingScreen() {
   const visibleIds = filtered.map((i) => i.id);
   const selectedIds = visibleIds.filter((itemId) => selected.has(itemId));
 
+  function startSelection() {
+    // The selection bar is at the bottom, where the keyboard would cover it.
+    Keyboard.dismiss();
+    setSelecting(true);
+  }
+
   function exitSelection() {
     setSelecting(false);
     setSelected(new Set());
@@ -209,7 +215,7 @@ export default function PackingScreen() {
     { key: "suitcase", icon: "add" as const, label: t.newSuitcase, onPress: () => guard(() => openSuitcaseForm()) },
     ...(items.length === 0 ? [{ key: "default", icon: "list-outline" as const, label: t.defaultPackingList, onPress: () => guard(() => setPicker("default")) }] : []),
     ...(copySources.length > 0 ? [{ key: "copy", icon: "copy-outline" as const, label: t.copyFromTrip, onPress: () => guard(() => setCopyOpen(true)) }] : []),
-    ...(items.length > 0 ? [{ key: "select", icon: "checkmark-circle-outline" as const, label: t.select, onPress: () => guard(() => setSelecting(true)) }] : []),
+    ...(items.length > 0 ? [{ key: "select", icon: "checkmark-circle-outline" as const, label: t.select, onPress: () => guard(startSelection) }] : []),
     ...(packedCount > 0 ? [{ key: "unpack", icon: "square-outline" as const, label: t.unpackAll, onPress: () => guard(() => confirmUnpack(packedCount)) }] : []),
   ];
 

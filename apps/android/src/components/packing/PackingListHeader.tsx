@@ -105,7 +105,11 @@ export default function PackingListHeader({
       )}
 
       {actions.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        // Without "handled", the first tap after searching only closes the keyboard.
+        <ScrollView
+          horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}
+          keyboardShouldPersistTaps="handled"
+        >
           {actions.map((a) => (
             <TouchableOpacity
               key={a.key}

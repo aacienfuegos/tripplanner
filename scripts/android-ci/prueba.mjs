@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { botonAnadir, buscar, iconosDeCabecera, pestana, porId } from "./pantalla.mjs";
 import { Movil, esperar } from "./movil.mjs";
+import { probarEquipaje } from "./equipaje.mjs";
 
 const VARIANTES = {
   full: { paquete: "com.aacienfuegos.tripplanner", esquema: "tripplanner" },
@@ -151,14 +152,7 @@ async function comprobarDatos() {
 
 function comprobarCifrado() {
   movil.parar();
-  const origen = `/data/data/${config.paquete}/files/SQLite`;
-  const copia = join(process.env.RUNNER_TEMP ?? "/tmp", `android-ci-${variante}.db`);
-  movil.adb(["pull", `${origen}/tripplanner.db`, copia]);
-  // Lo último escrito puede seguir en el WAL.
-  if (movil.shell(`ls ${origen}`).split("\n").includes("tripplanner.db-wal")) {
-    movil.adb(["pull", `${origen}/tripplanner.db-wal`, `${copia}-wal`]);
-  }
-  const base = new DatabaseSync(copia);
+  const base = new DatabaseSync(movil.traerBase());
   const filas = base.prepare("SELECT booking_ref FROM flights").all();
   base.close();
   if (filas.length !== 1 || !/^v1:[^:]+:[^:]+:[^:]+$/.test(filas[0].booking_ref)) {
@@ -277,6 +271,15 @@ async function fotografiar(version) {
   }
 }
 
+async function abrirImportarConIA() {
+  // Mapa, importar con IA y editar.
+  await movil.pulsarSi("el botón de importar con IA", (p) => {
+    const iconos = iconosDeCabecera(p);
+    return iconos.length === 3 && iconos[1];
+  });
+  await movil.ver("1 · Copiar prompt");
+}
+
 // Las librerías de pantallas y márgenes afectan a todos los modales: se abre
 // uno de cada tipo que los demás pasos no abren.
 async function abrirModales() {
@@ -301,12 +304,7 @@ async function abrirModales() {
   await movil.pulsar("Más secciones");
   await movil.pulsar("Gastos del viaje");
   await movil.ver("Sin gastos registrados");
-  // Mapa, importar con IA y editar.
-  await movil.pulsarSi("el botón de importar con IA", (p) => {
-    const iconos = iconosDeCabecera(p);
-    return iconos.length === 3 && iconos[1];
-  });
-  await movil.ver("1 · Copiar prompt");
+  await abrirImportarConIA();
   const siguiente = await movil.ver("Ya tengo el JSON →");
   movil.capturar("modal-importar-prompt");
   movil.comprobarALaVista('"Ya tengo el JSON"', siguiente);
@@ -492,6 +490,10 @@ async function prueba() {
       await pasoIndependiente("Copia: importar la hecha con la base", () => recuperarCopia("base"));
     }
   }
+  // Al final: crea viajes propios, y en Sub solo se puede editar el último.
+  await probarEquipaje({
+    movil, pasoIndependiente, irAViajes, irAPestana, anadir, aceptar, abrirImportarConIA, esquema: config.esquema,
+  });
 }
 
 try {
