@@ -6,8 +6,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
 import { listTrips, deleteTrip, countTrips, getTripSummary, lockedTripIds, Trip } from "@/db/trips";
-import { usePro } from "@/contexts/ProContext";
-import { canCreateTrip, FREE_TRIP_LIMIT } from "@/lib/pro-limits";
+import { usePro, useProGate } from "@/contexts/ProContext";
+import { canCreateTrip } from "@/lib/pro-limits";
 import { useT } from "@/contexts/I18nContext";
 
 function formatDate(iso: string, lang: string): string {
@@ -48,10 +48,24 @@ function TripCard({
 
   return (
     <TouchableOpacity onPress={onPress} onLongPress={onLongPress} activeOpacity={0.92} className="mb-4 rounded-2xl overflow-hidden shadow-md">
-      <LinearGradient colors={["#2563eb", "#4338ca"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} className="px-5 pt-5 pb-4">
-        <Text className="text-2xl font-black text-white leading-tight" numberOfLines={2}>
-          {item.name}
-        </Text>
+      {/* NativeWind no aplica className a LinearGradient: los márgenes van en style. */}
+      <LinearGradient
+        colors={["#2563eb", "#4338ca"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16 }}
+      >
+        <View className="flex-row items-start gap-3">
+          <Text className="flex-1 text-2xl font-black text-white leading-tight" numberOfLines={2}>
+            {item.name}
+          </Text>
+          {locked && (
+            <View className="flex-row items-center gap-1 bg-black/30 rounded-full px-2.5 py-1">
+              <Ionicons name="lock-closed" size={11} color="white" />
+              <Text className="text-white text-xs font-medium">{t.tripLockedBadge}</Text>
+            </View>
+          )}
+        </View>
         {hasDates && (
           <Text className="text-white/75 text-sm mt-1.5">
             {formatDate(item.start_date!, lang)}
@@ -60,12 +74,6 @@ function TripCard({
           </Text>
         )}
         <StatusChip status={summary.tripStatus} daysUntil={summary.daysUntil} t={t} />
-        {locked && (
-          <View className="absolute top-4 right-4 flex-row items-center gap-1 bg-black/30 rounded-full px-2.5 py-1">
-            <Ionicons name="lock-closed" size={11} color="white" />
-            <Text className="text-white text-xs font-medium">{t.tripLockedBadge}</Text>
-          </View>
-        )}
       </LinearGradient>
 
       <View className={`px-5 py-3 flex-row items-center ${colorScheme === "dark" ? "bg-zinc-900" : "bg-white"}`}>
@@ -120,30 +128,27 @@ function TripCard({
 export default function TripsListScreen() {
   const router = useRouter();
   const { isPro } = usePro();
+  const { requireTripSlot } = useProGate();
   const { t, lang } = useT();
   const [trips, setTrips] = useState<Trip[]>([]);
   const [locked, setLocked] = useState<Set<number>>(new Set());
 
-  useFocusEffect(useCallback(() => {
+  // Las dos cosas a la vez: al borrar un viaje, otro puede dejar de estar bloqueado.
+  const reload = useCallback(() => {
     setTrips(listTrips());
     setLocked(lockedTripIds(isPro));
-  }, [isPro]));
+  }, [isPro]);
+
+  useFocusEffect(reload);
 
   function handleNew() {
-    if (!canCreateTrip(isPro, countTrips())) {
-      Alert.alert(t.freeLimitReached, t.freeLimitMsg(FREE_TRIP_LIMIT), [
-        { text: t.understood, style: "cancel" },
-        { text: t.viewPro, onPress: () => router.push("/pro") },
-      ]);
-      return;
-    }
-    router.push("/trips/new");
+    requireTripSlot(countTrips(), () => router.push("/trips/new"));
   }
 
   function handleDelete(id: number, name: string) {
     Alert.alert(t.deleteTrip, `¿Eliminar "${name}" y todos sus datos?`, [
       { text: t.cancel, style: "cancel" },
-      { text: t.delete, style: "destructive", onPress: () => { deleteTrip(id); setTrips(listTrips()); } },
+      { text: t.delete, style: "destructive", onPress: () => { deleteTrip(id); reload(); } },
     ]);
   }
 

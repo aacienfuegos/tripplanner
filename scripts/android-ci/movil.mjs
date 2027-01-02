@@ -2,6 +2,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as esperar } from "node:timers/promises";
 import { buscar, campo, fallosDeLaApp, leerPantalla, porId, puntoDePulsacion, tapado } from "./pantalla.mjs";
 
@@ -74,6 +75,7 @@ export class Movil {
   medirBarra(navegacion) {
     const alto = Number(this.shell("wm size").match(/x(\d+)\s*$/)[1]);
     const densidad = Number(this.shell("wm density").match(/(\d+)\s*$/)[1]);
+    this.densidad = densidad;
     this.inicioBarra = Math.floor(alto - (navegacion.alto * densidad) / 160);
   }
 
@@ -291,6 +293,17 @@ export class Movil {
       this.adb(["pull", `${origen}/tripplanner.db-wal`, `${copia}-wal`]);
     }
     return copia;
+  }
+
+  // Da a `hacer` una copia de la base abierta, y su ruta.
+  conLaBase(hacer) {
+    const copia = this.traerBase();
+    const base = new DatabaseSync(copia);
+    try {
+      return hacer(base, copia);
+    } finally {
+      base.close();
+    }
   }
 
   // Con la app parada. Se escribe dentro del fichero que ya hay, para que

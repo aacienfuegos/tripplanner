@@ -158,7 +158,7 @@ Las rutas de OAuth, `/api/mcp` y `/api/dives/sync` responden 503 si `AUTH_URL` n
 | Ruta | Fichero | Qué hace |
 |---|---|---|
 | `/trips` | `trips/index.tsx` | Lista de viajes; crear (bloqueado por el límite gratuito, con "Ver Pro" en la alerta); borrar con alerta de confirmación |
-| `/trips/new` | `trips/new.tsx` | Crear viaje, presentado como modal |
+| `/trips/new` | `trips/new.tsx` | Crear viaje, presentado como modal. Al pulsar "Crear viaje" vuelve a mirar el límite gratuito, con la misma alerta que la lista, porque un enlace (`sub://trips/new`) llega sin pasar por ella |
 | `/trips/[id]` | `trips/[id]/index.tsx` | Pestaña "Inicio" (resumen del viaje); botones a mapa y edición |
 | `/trips/[id]/flights`, `accommodations`, `activities` | `trips/[id]/*.tsx` | Pestañas inferiores del viaje |
 | `/trips/[id]/expenses`, `packing`, `documents`, `tasks`, `dives` | `trips/[id]/*.tsx` | Hoja "Más secciones" que abre la quinta pestaña |

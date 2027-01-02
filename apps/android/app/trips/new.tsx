@@ -4,13 +4,15 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { createTrip } from "@/db/trips";
+import { countTrips, createTrip } from "@/db/trips";
+import { useProGate } from "@/contexts/ProContext";
 import DatePickerInput from "@/components/DatePickerInput";
 import { useT } from "@/contexts/I18nContext";
 
 export default function NewTripScreen() {
   const router = useRouter();
   const { t } = useT();
+  const { requireTripSlot } = useProGate();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [startDate, setStartDate] = useState("");
@@ -18,7 +20,13 @@ export default function NewTripScreen() {
   const [currency, setCurrency] = useState("EUR");
   const [error, setError] = useState("");
 
-  function handleCreate() {
+  // Abierta con un enlace (sub://trips/new), no hay pantalla a la que volver.
+  function close() {
+    if (router.canGoBack()) router.back();
+    else router.replace("/trips");
+  }
+
+  function save() {
     if (!name.trim()) {
       setError(t.tripNameRequired);
       return;
@@ -30,7 +38,14 @@ export default function NewTripScreen() {
       end_date: endDate || undefined,
       currency,
     });
-    router.back();
+    close();
+  }
+
+  // El botón de la lista ya mira el límite, pero un enlace llega aquí sin pasar
+  // por él. Se mira al crear y no al abrir: recién arrancada, la app aún no ha
+  // leído si hay Pro.
+  function handleCreate() {
+    requireTripSlot(countTrips(), save);
   }
 
   return (
@@ -94,7 +109,7 @@ export default function NewTripScreen() {
           <TouchableOpacity onPress={handleCreate} className="bg-blue-600 rounded-xl py-3.5 items-center">
             <Text className="text-white font-semibold text-base">{t.createTrip}</Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => router.back()} className="py-3 items-center">
+          <TouchableOpacity onPress={close} className="py-3 items-center">
             <Text className="text-gray-500 dark:text-slate-400 text-sm">{t.cancel}</Text>
           </TouchableOpacity>
         </View>

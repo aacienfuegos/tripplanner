@@ -6,7 +6,7 @@ import { Tabs, useLocalSearchParams, useRouter, useFocusEffect } from "expo-rout
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "nativewind";
 import { getTrip, isTripLocked } from "@/db/trips";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useT } from "@/contexts/I18nContext";
 import TabBarIcon from "@/components/TabBarIcon";
 import { usePro } from "@/contexts/ProContext";
@@ -18,6 +18,7 @@ export default function TripTabsLayout() {
   const { t } = useT();
   const { isPro } = usePro();
   const { colorScheme } = useColorScheme();
+  const insets = useSafeAreaInsets();
   const [tripName, setTripName] = useState("Viaje");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
@@ -53,7 +54,10 @@ export default function TripTabsLayout() {
     <TripLockProvider isLocked={isLocked}>
       <View style={{ flex: 1 }}>
       {isLocked && (
-        <View className="flex-row items-center gap-2 px-4 py-2 bg-amber-50 dark:bg-amber-950 border-b border-amber-200 dark:border-amber-900">
+        <View
+          className="flex-row items-center gap-2 px-4 pb-2 bg-amber-50 dark:bg-amber-950 border-b border-amber-200 dark:border-amber-900"
+          style={{ paddingTop: insets.top + 8 }}
+        >
           <Ionicons name="lock-closed" size={14} color="#b45309" />
           <Text className="text-xs font-medium text-amber-700 dark:text-amber-400 flex-1">{t.tripLockedBanner}</Text>
         </View>
@@ -67,6 +71,8 @@ export default function TripTabsLayout() {
           headerTitle: tripName,
           headerTitleStyle: { fontWeight: "700", fontSize: 17, color: headerTint },
           headerStyle: { backgroundColor: headerBg },
+          // Con la franja encima, el hueco de la barra de estado ya lo deja ella.
+          ...(isLocked && { headerStatusBarHeight: 0 }),
           headerLeft: () => (
             <TouchableOpacity onPress={() => router.back()} className="ml-3">
               <Ionicons name="arrow-back" size={24} color={headerTint} />

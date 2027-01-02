@@ -409,6 +409,11 @@ base de datos de Android depende de `country-names.ts` en su migración 7
   con la app parada, los maneja desde la pantalla y compara la lista entera y la base con lo esperado.
   Los viajes no se crean desde la app porque Sub, sin Pro, solo deja uno. No cubre los textos en
   inglés ni que lo que había antes de la versión 9 de la base siga en "Sin maleta".
+- `viajes.mjs`: los pasos "Viajes", los últimos, porque borran todos los viajes que haya. En las dos
+  variantes, los márgenes de la tarjeta de la lista y crear un viaje desde el enlace `…://trips/new`.
+  En Sub, además, que "Bloqueado" se lea entero, que se quite al borrar el viaje más reciente, que la
+  franja "Solo lectura" no quede bajo la barra de estado ni deje un hueco en la cabecera, y que el
+  enlace no cree un segundo viaje.
 - Qué la pone en rojo: un texto esperado que no aparece, el proceso de la app que se cierra, un
   `FATAL EXCEPTION`, un fallo nativo o un ANR de la app, y cualquier error de `ReactNativeJS` en
   `logcat`. Si falla un paso que abre la app desde cero, los demás se prueban igual y el job acaba en
