@@ -2,7 +2,7 @@
 //
 // Cada paso sustituye todos los viajes por los suyos, escritos en la base con la
 // app parada. En Sub, sin Pro, solo se puede editar el más reciente.
-import { buscar, buscarTodos } from "./pantalla.mjs";
+import { buscar, buscarTexto, buscarTodos } from "./pantalla.mjs";
 
 const ANTIGUO = "Viaje antiguo con un nombre bastante largo";
 const RECIENTE = "Viaje reciente";
@@ -48,8 +48,8 @@ export async function probarViajes({ movil, pasoIndependiente, irAViajes, esquem
   }
 
   function comprobarTarjeta(p, nombre, bloqueado) {
-    const titulo = buscar(p, nombre);
-    const tarjeta = titulo.boton;
+    const titulo = buscarTexto(p, nombre);
+    const tarjeta = titulo?.boton;
     exigir(tarjeta, `"${nombre}" no está en una tarjeta`);
     const margen = dp(12);
     exigir(titulo.x1 - tarjeta.x1 >= margen && titulo.y1 - tarjeta.y1 >= margen, `"${nombre}" está pegado al borde de la tarjeta`);

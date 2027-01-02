@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { botonAnadir, buscar, campo, fallosDeLaApp, iconosDeCabecera, leerPantalla, lineasDeLista, listaDeEquipaje, pestana, porId, puntoDePulsacion, tapado, unirListas } from "./pantalla.mjs";
+import { botonAnadir, buscar, buscarTexto, campo, fallosDeLaApp, iconosDeCabecera, leerPantalla, lineasDeLista, listaDeEquipaje, pestana, porId, puntoDePulsacion, tapado, unirListas } from "./pantalla.mjs";
 
 const nodo = (a, dentro = "") => {
   const todo = { text: "", "resource-id": "", class: "android.view.View", "content-desc": "", clickable: "false", enabled: "true", ...a };
@@ -35,6 +35,14 @@ test("busca el texto entero sin mayúsculas y no una parte", () => {
   assert.ok(buscar(p, /LIS\s+→\s+MAD/));
   assert.equal(buscar(p, "Oculto"), undefined);
   assert.equal(porId(p, "android:id/button1").y, 65);
+});
+
+test("el texto de una tarjeta que se llama como él es el de dentro", () => {
+  const p = pantalla(nodo({ "content-desc": "Viaje", clickable: "true", bounds: "[42,445][1038,732]" },
+    nodo({ text: "Viaje", bounds: "[95,498][985,566]" })));
+  assert.equal(buscar(p, "Viaje").x1, 42);
+  const titulo = buscarTexto(p, "Viaje");
+  assert.deepEqual([titulo.x1, titulo.boton.x1], [95, 42]);
 });
 
 test("el campo es el de su columna, debajo de la etiqueta", () => {

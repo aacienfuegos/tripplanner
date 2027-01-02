@@ -64,6 +64,9 @@ function coincide(nodo, patron) {
 
 export const buscarTodos = (nodos, patron) => nodos.filter((n) => visible(n) && coincide(n, patron));
 export const buscar = (nodos, patron) => buscarTodos(nodos, patron)[0];
+// Solo el texto propio. Lo pulsable lleva como etiqueta los textos que contiene:
+// con uno solo, `buscar` da el botón o la tarjeta, que va antes en el volcado.
+export const buscarTexto = (nodos, texto) => nodos.find((n) => visible(n) && n.texto === texto);
 export const porId = (nodos, id) => nodos.find((n) => visible(n) && n.id === id);
 
 // El campo de texto que va debajo de su etiqueta, en la misma columna.
