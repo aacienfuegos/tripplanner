@@ -12,7 +12,21 @@ import { TABLES } from "../../../workers/divinglog-tables.mjs";
 
 const PAGE = 4096;
 
-export type HostileKind = "tank" | "overflow" | "schema" | "cell" | "view" | "virtual" | "generated";
+// A view called Country that searches an FTS5 table, in the three ways FTS5
+// accepts. trusted_schema = OFF only stops the first one (CIE-2761). The search
+// is harmless: it finds one row.
+const FTS_SEARCHES = {
+  "fts-match": "ft WHERE ft MATCH 'a:hola'",
+  "fts-equals": "ft WHERE ft = 'a:hola'",
+  "fts-function": "ft('a:hola')",
+} as const;
+
+type FtsKind = keyof typeof FTS_SEARCHES;
+export const FTS_KINDS = Object.keys(FTS_SEARCHES) as FtsKind[];
+
+export type HostileKind = "tank" | "overflow" | "schema" | "cell" | "view" | "virtual" | "generated" | FtsKind;
+
+const isFtsKind = (kind: HostileKind): kind is FtsKind => Object.hasOwn(FTS_SEARCHES, kind);
 
 const RECURSIVE = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n)";
 
@@ -23,6 +37,9 @@ function ddl(table: string, kind: HostileKind): string {
   if (table === "Country" && kind === "virtual") return "CREATE VIRTUAL TABLE Country USING rtree(ID, a, b)";
   if (table === "Country" && kind === "generated") {
     return "CREATE TABLE Country (ID INTEGER, Country TEXT GENERATED ALWAYS AS (hex(zeroblob(1000))) VIRTUAL)";
+  }
+  if (table === "Country" && isFtsKind(kind)) {
+    return `CREATE VIEW Country AS SELECT rowid AS ID, a AS Country FROM ${FTS_SEARCHES[kind]}`;
   }
   return `CREATE TABLE "${table}" (${columns.map((column) => `"${column}"${column === "ID" ? " INTEGER PRIMARY KEY" : ""}`).join(", ")})`;
 }
@@ -115,6 +132,7 @@ export function buildHostileDivingLog(kind: HostileKind, cellSize = 130_000_000)
   const file = path.join(mkdtempSync(path.join(os.tmpdir(), "divinglog-hostile-")), `${kind}.sqlite`);
   const db = new Database(file);
   db.pragma(`page_size = ${PAGE}`);
+  if (isFtsKind(kind)) db.exec("CREATE VIRTUAL TABLE ft USING fts5(a); INSERT INTO ft (a) VALUES ('hola')");
   for (const table of Object.keys(TABLES)) db.exec(ddl(table, kind));
   if (kind === "generated") db.exec("INSERT INTO Country (ID) VALUES (1)");
   db.exec("INSERT INTO Tank (LogID, SortOrd) VALUES (1, 1)");
