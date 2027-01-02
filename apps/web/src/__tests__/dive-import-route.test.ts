@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import { readdirSync, rmSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import Database from "better-sqlite3";
 import { buildDivingLogFixture } from "./helpers/divinglog-fixture";
+import { buildHostileDivingLog, FTS_KINDS } from "./helpers/hostile-divinglog";
 
 vi.mock("next/navigation", () => ({
   redirect: vi.fn(),
@@ -104,6 +106,28 @@ describe("POST /api/dives/import", () => {
     fd.set("file", new File(["not a sqlite file at all"], "corrupt.sqlite"));
     const result = await (await POST(postRequest(fd))).json();
     expect(result.ok).toBe(false);
+  });
+
+  it.each(FTS_KINDS)("rejects a file whose Country is a view that searches FTS5: %s (CIE-2761)", async (kind) => {
+    const hostile = buildHostileDivingLog(kind);
+    try {
+      // Opened without protection the search does run, so the file isn't
+      // rejected just for being badly made.
+      const db = new Database(hostile, { readonly: true });
+      try {
+        expect(db.prepare("SELECT ID, Country FROM Country").all()).toEqual([{ ID: 1, Country: "hola" }]);
+      } finally {
+        db.close();
+      }
+
+      const { POST } = await import("@/app/api/dives/import/route");
+      const fd = new FormData();
+      fd.set("file", new File([readFileSync(hostile)], "logbook.sqlite"));
+      const result = await (await POST(postRequest(fd))).json();
+      expect(result).toEqual({ ok: false, errorCode: "UNRECOGNIZED_FILE" });
+    } finally {
+      rmSync(path.dirname(hostile), { recursive: true, force: true });
+    }
   });
 
   it("always deletes the temp file, even after a parse failure", async () => {

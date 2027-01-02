@@ -63,7 +63,9 @@ recoge solo lo que no está allí y sale del código.
   `apps/web/workers/divinglog-reader.mjs` sin shell ni variables de entorno, con 256 MB de memoria de
   JavaScript, y lo mata a los 10 segundos o a los 64 MB de salida. Lee de uno en uno en todo el
   servidor, con una cola de 5. Solo admite tablas normales, sin columnas generadas, y pide cada texto
-  solo si no pasa del máximo. El `Dockerfile` copia `workers/` y ejecuta
+  solo si no pasa del máximo. Lo que impide que el fichero ejecute SQL propio es esa comprobación
+  (`checkTable`): `trusted_schema = OFF` no basta, porque corta una vista que busque en FTS5 con
+  `MATCH`, pero no con `ft = '…'` ni con `ft('…')`. El `Dockerfile` copia `workers/` y ejecuta
   `workers/check-divinglog-reader.mjs` durante el build: si falta el fichero o el addon, el build
   para. Las tablas y columnas están en `workers/divinglog-tables.mjs`; `workers/` es JavaScript
   plano y no puede importar nada de `src/`.

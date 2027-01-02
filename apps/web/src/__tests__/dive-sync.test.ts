@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { A, B, dbCalls, fakeServiceDb, fakeServicePrisma } from "./helpers/fake-service-db";
 import { writeLogbook, type Logbook } from "./helpers/logbook-file";
-import { buildHostileDivingLog } from "./helpers/hostile-divinglog";
+import { buildHostileDivingLog, FTS_KINDS } from "./helpers/hostile-divinglog";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => ({ user: { id: "user-a" } })) }));
@@ -385,7 +385,7 @@ describe("POST /api/dives/sync", () => {
     expect((await upload(good())).status).toBe(503);
   });
 
-  it.each(["tank", "overflow", "schema", "cell", "view", "virtual", "generated"] as const)(
+  it.each(["tank", "overflow", "schema", "cell", "view", "virtual", "generated", ...FTS_KINDS] as const)(
     "rejects a hostile file: %s (CA17)",
     async (kind) => {
       const hostile = buildHostileDivingLog(kind);
