@@ -11,6 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { botonAnadir, buscar, iconosDeCabecera, pestana, porId } from "./pantalla.mjs";
 import { Movil, esperar } from "./movil.mjs";
 import { probarEquipaje } from "./equipaje.mjs";
+import { probarViajes } from "./viajes.mjs";
 
 const VARIANTES = {
   full: { paquete: "com.aacienfuegos.tripplanner", esquema: "tripplanner" },
@@ -494,6 +495,8 @@ async function prueba() {
   await probarEquipaje({
     movil, pasoIndependiente, irAViajes, irAPestana, anadir, aceptar, abrirImportarConIA, esquema: config.esquema,
   });
+  // Lo último: borra todos los viajes que haya.
+  await probarViajes({ movil, pasoIndependiente, irAViajes, esquema: config.esquema, esSub });
 }
 
 try {

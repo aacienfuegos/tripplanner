@@ -150,7 +150,7 @@ apps/web/
 ├── deploy-production.yml   # Push a main → promueve la imagen del hotfix o la construye y prueba (:latest)
 └── android-apk.yml         # Push a develop/main (o a mano) → APK firmadas en las pre-releases apk-develop/apk-main
 .github/actions/probar-imagen/  # Arranca una imagen y le pasa Trivy, las migraciones sin red y las e2e
-scripts/android-ci/         # Lo que ejecuta android-ci.yml: compilar.sh, emulador.sh y prueba.mjs
+scripts/android-ci/         # Lo que ejecuta android-ci.yml: compilar.sh, emulador.sh y prueba.mjs (con equipaje.mjs y viajes.mjs)
 docker/
 ├── entrypoint.sh           # Prod: prisma migrate deploy + next start (WORKDIR=/app/apps/web)
 └── entrypoint.dev.sh       # Dev: prisma generate + migrate + next dev

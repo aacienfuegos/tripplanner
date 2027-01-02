@@ -28,7 +28,7 @@ import {
   requestPurchase,
   type ProductOrSubscription,
 } from "expo-iap";
-import { canEditEquipment } from "@/lib/pro-limits";
+import { canCreateTrip, canEditEquipment, FREE_TRIP_LIMIT } from "@/lib/pro-limits";
 import { DEV_PRO_TOGGLE } from "@/lib/dev-tools";
 import {
   Entitlement,
@@ -320,5 +320,16 @@ export function useProGate() {
     ]);
   }
 
-  return { requirePro };
+  function requireTripSlot(tripCount: number, action: () => void) {
+    if (canCreateTrip(isPro, tripCount)) {
+      action();
+      return;
+    }
+    Alert.alert(t.freeLimitReached, t.freeLimitMsg(FREE_TRIP_LIMIT), [
+      { text: t.understood, style: "cancel" },
+      { text: t.viewPro, onPress: () => router.push("/pro") },
+    ]);
+  }
+
+  return { requirePro, requireTripSlot };
 }

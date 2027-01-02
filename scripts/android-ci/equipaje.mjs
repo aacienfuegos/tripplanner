@@ -4,7 +4,6 @@
 // Cada paso parte de sus propios viajes, escritos en la base con la app parada:
 // si uno falla, los demás se prueban igual. En Sub, sin Pro, solo se puede
 // editar el viaje más reciente, así que el que se prueba va siempre el último.
-import { DatabaseSync } from "node:sqlite";
 import { DEFAULT_PACKING_ITEMS } from "../../packages/shared/packing.ts";
 import { esperar } from "./movil.mjs";
 import { buscar, buscarTodos, lineasDeLista, listaDeEquipaje, porId, unirListas } from "./pantalla.mjs";
@@ -70,15 +69,7 @@ function exigir(condicion, mensaje) {
 export async function probarEquipaje({ movil, pasoIndependiente, irAViajes, irAPestana, anadir, aceptar, abrirImportarConIA, esquema }) {
   // ─── Base ───
 
-  function conLaBase(hacer) {
-    const copia = movil.traerBase();
-    const base = new DatabaseSync(copia);
-    try {
-      return hacer(base, copia);
-    } finally {
-      base.close();
-    }
-  }
+  const conLaBase = (hacer) => movil.conLaBase(hacer);
 
   // Sustituye los viajes de esta prueba por otros y devuelve sus ids.
   function sembrar(...viajes) {
