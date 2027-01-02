@@ -7,10 +7,9 @@ recoge solo lo que no está allí y sale del código.
 ## Límites y restricciones
 
 - **Android no funciona en web.** `expo-sqlite` no se puede usar en el navegador (motivo en
-  `CLAUDE.md`, sección ANDROID). `CLAUDE.md` describe un stub web de la base de datos y un aviso
-  en `apps/android/app/_layout.tsx`, pero en `develop` no existe ningún fichero `.web.*` en
-  `apps/android` ni comprobación de `Platform.OS === "web"` en `app/` ni `src/`: el layout llama a
-  `initDatabase()` sin distinguir plataforma.
+  `CLAUDE.md`, sección ANDROID). No existe ningún fichero `.web.*` en `apps/android` ni
+  comprobación de `Platform.OS === "web"` en `app/` ni `src/`: el layout llama a `initDatabase()`
+  sin distinguir plataforma.
 - **React fijado.** `react` y `react-dom` van a versión exacta en `dependencies` y `overrides` del
   `package.json` raíz; cambiarlos rompe el renderer de React Native (`CLAUDE.md`, "Nota crítica").
 - **Módulos nativos de Android.** Las versiones de gesture-handler, reanimated, webview,
