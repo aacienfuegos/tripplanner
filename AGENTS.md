@@ -24,6 +24,7 @@ tripplanner/
 │       ├── import-prompt.ts    # Generador de prompts para la IA
 │       ├── country-names.ts    # Códigos ISO 3166-1 ↔ nombre, en ES y EN
 │       ├── currencies.ts       # Catálogo de monedas
+│       ├── packing.ts          # Equipaje: lo que comparten web y Android
 │       └── index.ts            # Re-exporta todo
 ├── docker/              # Entrypoints Docker (web)
 ├── docker-compose.*.yml # Configs Docker (web)
@@ -53,12 +54,14 @@ Los alias TypeScript están configurados en `tsconfig.json` de cada app:
 
 ### Stack y versiones críticas
 
+La versión exacta de cada paquete está en `apps/web/package.json`.
+
 | Tecnología | Versión | Breaking changes relevantes |
 |---|---|---|
-| Next.js | 16.3.x | `middleware.ts` → `proxy.ts`, export `proxy` no `middleware` |
+| Next.js | 16.x | `middleware.ts` → `proxy.ts`, export `proxy` no `middleware` |
 | Prisma | 7.x | `url` eliminado de `schema.prisma`; va en `prisma.config.ts`. Requiere driver adapter (`@prisma/adapter-pg`) |
-| NextAuth | v5 beta | Split edge/node: `auth.config.ts` (edge-safe) + `auth.ts` (Node+Prisma) |
-| shadcn/ui | 4.21.x | Usa `@base-ui/react` en vez de Radix. **`asChild` NO existe**. Usar `buttonVariants()` + `<Link>` |
+| NextAuth | v5 beta | Configuración en dos ficheros: `auth.config.ts` (sin Prisma, la que usa `proxy.ts`) + `auth.ts` (con Prisma) |
+| shadcn/ui | 4.x | Usa `@base-ui/react` en vez de Radix. **`asChild` NO existe**. Usar `buttonVariants()` + `<Link>` |
 
 ### Comandos de desarrollo (ejecutar desde la raíz del repo)
 
@@ -72,12 +75,10 @@ cd apps/web && npx tsc --noEmit
 
 # Base de datos (desde apps/web/)
 cd apps/web
-npx prisma migrate dev    # aplicar migraciones + generar cliente
+npx prisma migrate dev    # crear y aplicar migraciones; no genera el cliente
+npx prisma generate       # generar el cliente, siempre después de migrate dev
 npx prisma db seed        # cargar datos de prueba
 npx prisma studio         # explorar la DB en el navegador
-
-# O desde la raíz con workaround de path:
-npm run -w apps/web prisma migrate dev
 ```
 
 ### Autenticación local (dev)
@@ -95,52 +96,20 @@ Usuario de pruebas no administrador, por el mismo formulario: `tester@dev.local`
 
 ### Arquitectura de archivos clave (apps/web)
 
-```
-apps/web/
-├── src/
-│   ├── app/
-│   │   ├── (app)/          # Rutas protegidas (layout con navbar + guard de auth)
-│   │   │   ├── dashboard/
-│   │   │   ├── admin/, profile/, onboarding/
-│   │   │   ├── dives/      # Módulo de buceo: inmersiones, sites (+areas),
-│   │   │   │               # equipment, certificaciones, stats
-│   │   │   └── trips/[tripId]/ # Secciones: flights, accommodations, activities,
-│   │   │                       # expenses, packing, documents, destinations,
-│   │   │                       # dives, tasks, map, edit
-│   │   ├── api/            # auth/[...nextauth], dives/import
-│   │   └── auth/           # signin, error, pending (rutas públicas)
-│   ├── actions/            # Server Actions para CRUD. Los de viaje hacen requireTripOwner()
-│   ├── components/
-│   │   ├── import/         # Wizard de importación vía IA
-│   │   │   ├── ImportTrigger.tsx
-│   │   │   ├── ImportWizard.tsx
-│   │   │   ├── PromptStep.tsx
-│   │   │   ├── UploadStep.tsx
-│   │   │   └── ReviewStep.tsx
-│   │   ├── dive-import/    # Import de logbook desde Diving Log (SQLite)
-│   │   ├── dives/, map/    # Módulo de buceo y mapas (Leaflet + MapLibre)
-│   │   ├── layout/         # Navbar
-│   │   ├── trips/          # Formularios de viaje
-│   │   └── ui/             # shadcn/ui components
-│   ├── lib/
-│   │   ├── auth.config.ts  # Configuración NextAuth edge-safe (sin Prisma)
-│   │   ├── auth.ts         # NextAuth completo con PrismaAdapter + dev credentials
-│   │   ├── prisma.ts       # Singleton PrismaClient con PrismaPg adapter
-│   │   ├── schemas.ts      # Schemas Zod compartidos entre actions y tests
-│   │   ├── divinglog-parser.ts  # Lectura del SQLite de Diving Log
-│   │   ├── dive-*.ts       # Numeración, estadísticas, perfil y tipos de inmersión
-│   │   ├── geocoding.ts    # Geocodificación de items del viaje para el mapa
-│   │   └── locale.ts       # i18n español/inglés
-│   └── proxy.ts            # Next.js 16: reemplaza middleware.ts
-├── prisma/
-│   ├── schema.prisma       # Trip, Destination, Flight, Accommodation, Activity,
-│   │                       # Document, Expense, Task, PackingItem, DiveArea,
-│   │                       # DiveSite, DiveLog, DiveProfileSample, DiveEquipment,
-│   │                       # DiveEquipmentService, DiveCertification, User, Settings
-│   └── migrations/         # Historial de migraciones SQL
-├── Dockerfile              # Build context = monorepo root; incluye packages/shared
-└── Dockerfile.dev          # Dev con hot-reload
+Solo lo que no se ve listando el directorio:
 
+- `src/actions/` son una capa fina: parsean el formulario y llaman a `src/lib/services/`, donde están
+  las escrituras de viajes, secciones y buceo. Excepciones: las maletas y las importaciones escriben con
+  Prisma desde la action. Las herramientas MCP (`src/lib/mcp/tools/`) usan la
+  misma capa. Ver `docs/tecnico.md`, "Capa de servicio".
+- `src/app/(app)/` son las rutas protegidas: su layout comprueba la sesión y el estado del usuario.
+- `src/app/api/` queda fuera del `matcher` de `proxy.ts`: cada ruta hace su propia comprobación.
+- `src/lib/auth.config.ts` no puede importar Prisma; `src/lib/auth.ts` sí (ver "Proxy").
+- `src/lib/schemas.ts` valida los formularios; `src/lib/agent-schemas.ts`, la entrada tipada de los
+  servicios y de las herramientas MCP.
+- `Dockerfile` se construye con la raíz del monorepo como contexto, porque incluye `packages/shared`.
+
+```
 # Infraestructura (en la raíz del monorepo)
 .github/workflows/
 ├── ci.yml                  # PRs a develop/main: type check, tests, audit, build, smoke test, imagen y migraciones sin red
@@ -182,22 +151,28 @@ import Link from "next/link";
 ```
 
 #### Server Actions
-```ts
-// Todas las actions privadas siguen este patrón:
-async function requireTripOwner(tripId: string) {
-  const session = await auth();
-  if (!session?.user?.id) redirect("/auth/signin");
-  const trip = await prisma.trip.findUnique({ where: { id: tripId }, select: { userId: true } });
-  if (!trip || trip.userId !== session.user.id) redirect("/trips");
-}
-```
+Toda action privada comprueba el permiso antes de leer o escribir, con una de estas dos vías. No
+escribas otra ni la copies en el fichero de la action:
+
+- **Si la escritura está en `src/lib/services/`** (viajes, secciones y buceo): `webActor()` y llamar
+  al servicio, que comprueba que el viaje o el elemento es del usuario. Ejemplo: `src/actions/flights.ts`.
+- **Si la action usa Prisma directamente**: `requireUser()` o `requireTripOwner()` de
+  `src/lib/action-auth.ts`.
+
+Las dos pasan por `requireUser()`, que vuelve a leer el estado del usuario en la base de datos. Mirar
+solo `auth()` no basta: el token dura hasta 30 días y alguien denegado después de entrar seguiría
+pudiendo escribir. Las de administración (`admin.ts` y `media.ts`) llevan su propia función, que lee
+`isAdmin` en la base de datos. Detalle en `docs/tecnico.md`, "Capa de servicio".
 
 #### Proxy (auth middleware) — Next.js 16
-```ts
-// src/proxy.ts — NO importar Prisma aquí (edge runtime)
-export async function proxy(request: NextRequest) { return auth(request as any); }
-export const config = { matcher: [...] };
-```
+`src/proxy.ts` exige sesión y pone la CSP con un nonce por petición. Antes de tocarlo, lee el fichero:
+el nonce tiene que llegar en las cabeceras de la petición y en las de la respuesta.
+
+- Corre siempre en Node.js y no se puede cambiar: declarar `runtime` en él hace fallar el build.
+- **No importes Prisma aquí**, tampoco a través de `auth.ts`: usa `auth.config.ts`. El proxy corre en
+  cada ruta, también en las que Next precarga, y una consulta a la base de datos las frenaría todas.
+  Por eso solo mira la cookie de sesión; el estado del usuario lo comprueban el layout de `(app)` y
+  las actions.
 
 #### redirect() en server actions — Next.js
 `redirect()` lanza un error especial que los bloques `catch` capturan:
@@ -235,7 +210,7 @@ Los paquetes `expo-*` van versionados con el número del SDK, así que todos son
 |---|---|
 | Expo SDK | 58 |
 | expo-router | ~58.1.x (file-based routing, como Next.js) |
-| expo-sqlite | ~58.0.x (DB local; usa WebAssembly en web — solo Android) |
+| expo-sqlite | ~58.0.x (DB local; solo Android) |
 | react-native-reanimated | 4.7.1 (babel plugin: `react-native-worklets/plugin`) |
 | react-native-worklets | 0.13.3 (nuevo en reanimated v4 — no el de reanimated v3) |
 | NativeWind | 4.2.x (Tailwind para React Native) |
@@ -246,7 +221,7 @@ Los paquetes `expo-*` van versionados con el número del SDK, así que todos son
 
 **Las versiones las manda el SDK, no Dependabot:** `node_modules/expo/bundledNativeModules.json` fija gesture-handler, reanimated, webview, async-storage, screens y safe-area-context. Comprobar con `npx expo install --check` antes de tocar cualquiera de esos paquetes; se actualizan con `npx expo install --fix` al subir de SDK. Ojo: hoy ese `--fix` deja dos copias de react-native en el árbol (ver issue #304).
 
-**Web no soportada:** expo-sqlite usa `Atomics.wait()` en el hilo principal, bloqueado por W3C en navegadores. `src/db/database.web.ts` es un stub que no-op; `app/_layout.tsx` muestra un mensaje informativo en web. La app está diseñada para Android únicamente.
+**Web no soportada:** expo-sqlite usa `Atomics.wait()` en el hilo principal, bloqueado por W3C en navegadores. No hay stub ni aviso para web: el layout llama a `initDatabase()` en cualquier plataforma. La app está diseñada para Android únicamente.
 
 ### Comandos
 
@@ -273,87 +248,31 @@ npm run build:android:dive-public   # store, app "Sub"
 
 ### Arquitectura de archivos clave (apps/android)
 
-```
-apps/android/
-├── app/                        # expo-router: rutas basadas en ficheros (como Next.js)
-│   ├── _layout.tsx             # Root: inicializa SQLite + ProContext + SafeAreaProvider
-│   ├── index.tsx               # Redirect → /trips o /dives según APP_VARIANT
-│   ├── settings.tsx            # Ajustes + toggle isPro (DEV) + botón "Actualizar a Pro"
-│   ├── dives/                  # Módulo de buceo (paridad con la web)
-│   │   ├── _layout.tsx         # Stack navigator del módulo
-│   │   ├── index.tsx           # Lista de inmersiones
-│   │   ├── dive-detail.tsx     # Detalle con perfil, temperatura y NDL
-│   │   ├── sites.tsx, site-detail.tsx        # Dive sites agrupados por área
-│   │   ├── equipment.tsx, equipment-detail.tsx  # Inventario + mantenimiento
-│   │   ├── certifications.tsx
-│   │   └── stats.tsx
-│   └── trips/
-│       ├── _layout.tsx         # Stack navigator para trips
-│       ├── index.tsx           # Lista de viajes (con gate free/pro)
-│       ├── new.tsx             # Formulario crear viaje
-│       └── [id]/
-│           ├── _layout.tsx     # Tabs de las secciones del viaje (el resto, en more)
-│           ├── index.tsx       # Vuelos (tab por defecto)
-│           ├── accommodations.tsx
-│           ├── activities.tsx
-│           ├── expenses.tsx
-│           ├── packing.tsx
-│           ├── documents.tsx
-│           ├── dives.tsx
-│           ├── tasks.tsx
-│           ├── map.tsx
-│           ├── edit.tsx
-│           └── more.tsx
-├── src/
-│   ├── db/                     # Capa de datos SQLite (sin ORM, SQL directo)
-│   │   ├── database.ts         # Inicialización + migraciones versionadas (PRAGMA user_version)
-│   │   ├── trips.ts            # CRUD trips + countTrips()
-│   │   ├── flights.ts          # CRUD vuelos + bulkCreateFlights()
-│   │   ├── accommodations.ts   # CRUD alojamientos + bulk
-│   │   ├── activities.ts       # CRUD actividades + bulk
-│   │   ├── expenses.ts         # CRUD gastos + togglePaid() + sumExpenses()
-│   │   ├── packing.ts          # CRUD maleta + togglePacked() + bulk
-│   │   ├── documents.ts        # CRUD documentos + bulk
-│   │   ├── tasks.ts            # CRUD tareas del viaje
-│   │   ├── dive-logs.ts, dive-sites.ts, dive-areas.ts,
-│   │   ├── dive-equipment.ts, dive-certifications.ts   # Módulo de buceo
-│   │   ├── seed.ts             # Dataset de prueba en cada arranque dev
-│   │   └── import.ts           # bulkImport() + checkDuplicates() — port del web action
-│   ├── contexts/
-│   │   └── ProContext.tsx      # isPro flag + FREE_TRIP_LIMIT = 1
-│   ├── i18n/                   # Traducciones ES/EN
-│   ├── crypto/, lib/           # Utilidades compartidas de la app
-│   └── components/
-│       ├── ModuleSwitcherHeader.tsx  # Cambio entre módulos Trips y Dives
-│       ├── DiveProfileChart.tsx, DiveSitesMapModal.tsx
-│       ├── forms/              # Inputs compartidos (fecha, país)
-│       └── import/             # Wizard de importación IA (3 pasos)
-│           ├── ImportWizard.tsx # Modal contenedor (step state + payload)
-│           ├── PromptStep.tsx   # Paso 1: genera prompt + botón copiar portapapeles
-│           ├── PasteStep.tsx    # Paso 2: pegar JSON + validar con Zod
-│           └── ReviewStep.tsx   # Paso 3: preview checkboxes + detección duplicados + import
-├── app.config.ts                # Config Expo dinámica — resuelve APP_VARIANT/SYNC_ENABLED
-├── eas.json                     # Perfiles de build: full-sync, full-nosync, dive-public
-├── assets/
-│   ├── full/                   # icon.png, adaptive-icon.png, splash-icon.png de TripPlanner
-│   └── sub/                    # mismo set para la variante pública Sub (buceo)
-├── babel.config.js             # NativeWind + JSX source
-├── metro.config.js             # Monorepo support: watchFolders + nodeModulesPaths
-├── tailwind.config.js          # Content paths para NativeWind
-├── global.css                  # @tailwind base/components/utilities
-└── tsconfig.json               # Extends expo/tsconfig.base + paths para @/ y @tripplanner/shared
-```
+Solo lo que no se ve listando el directorio:
+
+- `app/index.tsx` redirige a `/trips` o a `/dives` según `APP_VARIANT`.
+- `app/trips/[id]/index.tsx` es el resumen del viaje; los vuelos están en `flights.tsx`. Las secciones
+  que no caben en la barra de pestañas salen en el panel "Más" (`MORE_SECTIONS` en `_layout.tsx`).
+- `src/db/` es SQL directo, sin ORM, un fichero por tabla o área. `import.ts` es un port de la web (ver
+  "Import wizard (Android)") y `seed.ts` vuelve a sembrar los datos de prueba en cada arranque de
+  desarrollo.
+- `src/crypto/`: las columnas sensibles se guardan cifradas. Están en `encryptedColumns.ts`, que
+  también usa la copia de seguridad (`src/backup/`).
+- `src/lib/pro-limits.ts` es el único sitio que decide qué es gratis y qué es Pro, y
+  `src/lib/dev-tools.ts`, qué herramientas de prueba salen en la app.
+- `metro.config.js` lleva la configuración del monorepo (`watchFolders`, `nodeModulesPaths`).
 
 ### Modelo free/pro
 
-- **Free:** máx. 1 viaje (`FREE_TRIP_LIMIT` en `src/lib/pro-limits.ts`, reexportado por `ProContext.tsx`)
-- **Pro:** viajes ilimitados
-- **Activación:** `isPro` flag en `ProContext.tsx`
-  - En DEV: toggle visible en `settings.tsx` con `__DEV__`, y en la APK de develop de TripPlanner (no en la de Sub: `src/lib/dev-tools.ts`)
-  - En producción: TODO — integrar Google Play Billing (`expo-in-app-purchases`)
-    1. Instalar `expo-in-app-purchases`
-    2. Reemplazar el `useState(false)` en `ProContext.tsx` por verificación del estado de compra
-    3. El resto de la app (gate en `trips/index.tsx`, botón en `settings.tsx`) no necesita cambios
+- **TripPlanner (`full`)** tiene Pro siempre, sin compra (`PRO_ALWAYS_ON` en `ProContext.tsx`).
+- **Sub (`dive-public`)** es gratis con límites, y Pro se compra con Google Play Billing (`expo-iap`, en
+  `src/contexts/ProContext.tsx`; productos en `src/lib/pro-products.ts`).
+- **Qué abre Pro**: viajes sin límite (gratis, `FREE_TRIP_LIMIT` = 1; los que sobran quedan en solo
+  lectura), editar el equipo de buceo y ver las estadísticas. Las pantallas preguntan a las funciones de
+  `src/lib/pro-limits.ts` o a `useProGate()`, no comparan por su cuenta.
+- **Para probar los bloqueos**: interruptor en `settings.tsx` con `__DEV__`, y en la APK de develop de
+  TripPlanner (no en la de Sub: `src/lib/dev-tools.ts`).
+- La compra se comprueba solo en el móvil: `docs/tecnico.md`, "Límites y restricciones".
 
 ### Variantes de build (APP_VARIANT / SYNC_ENABLED)
 
@@ -429,14 +348,13 @@ La DB se inicializa en `app/_layout.tsx` → `initDatabase()` (llamada una sola 
 
 **Migraciones**: sistema versionado con `PRAGMA user_version`:
 ```ts
-// db/database.ts
-const { user_version } = db.getFirstSync('PRAGMA user_version')!;
-if (user_version < 1) {
-  db.execSync(`CREATE TABLE IF NOT EXISTS trips (...); PRAGMA user_version = 1;`);
+// src/db/database.ts, dentro de migrate(database)
+if (user_version < 10) {
+  database.execSync(`ALTER TABLE ...; PRAGMA user_version = 10;`);
 }
-// Para añadir una nueva migración, encadenar con la siguiente versión:
-// if (user_version < 10) { db.execSync(`ALTER TABLE ...; PRAGMA user_version = 10;`); }
 ```
+Al añadir una, sube también `CURRENT_SCHEMA_VERSION`. Usa `database`, el parámetro, y no `db`:
+`migrate()` se aplica también a la base de una copia de seguridad antes de importarla.
 
 La DB va por la **versión 9** (la 5 añade coordenadas a los alojamientos para el
 mapa; el resto de la 4 a la 8 son del módulo de buceo; la 9 añade las maletas del
@@ -453,13 +371,16 @@ Mismo flujo que la web pero adaptado a móvil:
 3. `PasteStep` valida con `importPayloadSchema.safeParse()` del shared package
 4. `ReviewStep` detecta duplicados con `checkDuplicates()` de `src/db/import.ts` e importa con `bulkImport()`
 
-`src/db/import.ts` es un port de `apps/web/src/actions/import.ts` — si se cambia el algoritmo de fuzzy matching, actualizar ambos.
+`src/db/import.ts` es un port de la web. Si cambia la comparación de nombres
+(`apps/web/src/lib/fuzzy-match.ts`) o un criterio de duplicado de las secciones de la importación
+(`apps/web/src/lib/duplicates.ts`), actualizar los dos lados.
 
 ---
 
 ## Cómo añadir una nueva sección (p.ej. "Transfers")
 
-Afecta a ambas apps. Una sola rama/PR debería cubrir los 9 pasos:
+Afecta a ambas apps y va en una sola rama y PR. Para no dejarte nada, busca una sección que ya exista
+(`grep -rl -i flight apps packages`) y recorre los mismos ficheros.
 
 ### 1. Shared (`packages/shared/`)
 - `import-schemas.ts` → añadir `importTransferSchema` y `ImportTransfer`
@@ -467,18 +388,25 @@ Afecta a ambas apps. Una sola rama/PR debería cubrir los 9 pasos:
 - `import-prompt.ts` → añadir el bloque de la sección al `SCHEMA:` del prompt
 
 ### 2. Web (`apps/web/`)
-- `src/actions/import.ts` → añadir en `bulkImport()` (array tipado `Prisma.TransferCreateManyInput[]`) y en `checkDuplicates()`
-- `prisma/schema.prisma` → nuevo modelo `Transfer` → `npx prisma migrate dev`
-- Nueva ruta `src/app/(app)/trips/[id]/transfers/` → página web
+- `prisma/schema.prisma` → nuevo modelo `Transfer` → `npx prisma migrate dev` y `npx prisma generate`
+- `src/lib/schemas.ts` → esquema del formulario; `src/lib/agent-schemas.ts` → `transferInputSchema`, la entrada tipada
+- `src/lib/services/transfers.ts` → las escrituras, con `requireTrip()` y el registro de `audit.ts`. Añadir también la entidad en `errors.ts` y `restore.ts`, y la lectura en `trip-reads.ts`
+- `src/actions/transfers.ts` → capa fina con `webActor()` sobre el servicio
+- `src/lib/duplicates.ts` → `isDuplicateTransfer()`, y su uso en `src/lib/services/agent-duplicates.ts`
+- `src/lib/mcp/tools/` → crear y editar en `sections.ts`, borrar en `deletes.ts`
+- `src/actions/import.ts` → añadir en `bulkImport()` (array tipado `Prisma.TransferCreateManyInput[]`) y en `checkDuplicates()`, con el criterio de `duplicates.ts`
+- Nueva ruta `src/app/(app)/trips/[tripId]/transfers/` → página web, y su entrada en `src/components/trips/trip-nav.tsx` y `src/lib/trip-nav-counts.ts`
 - `src/components/import/ReviewStep.tsx` → añadir entrada en `SECTION_CONFIG` y case en `ItemSummary`
-- `src/__tests__/import-schemas.test.ts` → añadir tests del nuevo schema
+- `src/i18n/` → textos en `es.ts` y `en.ts`
+- `src/__tests__/` → tests del esquema de importación, del servicio, del criterio de duplicado y de las herramientas MCP
 
 ### 3. Android (`apps/android/`)
-- `src/db/database.ts` → añadir tabla `transfers` en la siguiente versión de migración (incrementar `user_version`)
-- `src/db/transfers.ts` → crear el CRUD + `bulkCreateTransfers()`
+- `src/db/database.ts` → añadir tabla `transfers` en la siguiente versión de migración (incrementar `user_version` y `CURRENT_SCHEMA_VERSION`)
+- `src/db/transfers.ts` → crear el CRUD + `bulkCreateTransfers()`. Si guarda reservas, enlaces o notas, van cifrados: `encryptImportTransfers()` antes de la transacción y las columnas en `src/crypto/encryptedColumns.ts`
 - `src/db/import.ts` → añadir en `bulkImport()` y `checkDuplicates()`
 - `app/trips/[id]/transfers.tsx` → nueva pantalla con lista + botón "Importar vía IA"
-- `app/trips/[id]/_layout.tsx` → añadir nuevo tab con icono
+- `app/trips/[id]/_layout.tsx` → añadir la pantalla y su entrada en `MORE_SECTIONS`
+- `src/i18n/` → textos en `es.ts` y `en.ts`
 - `src/components/import/ReviewStep.tsx` → añadir en `SECTION_LABELS`, `SECTION_ICONS` e `itemLabel()`
 
 ---
@@ -548,7 +476,7 @@ Para un arreglo urgente de seguridad en producción cuando `develop` lleva cambi
 2. Crear rama desde `develop`: `feat/nombre-issue-N`
 3. Implementar los cambios
 4. `cd apps/web && npx tsc --noEmit` — sin errores de tipos
-5. `npm test --workspace=apps/web` — 327 tests pasando
+5. `npm test --workspace=apps/web` — todos los tests pasando
 6. Probar visualmente en `http://localhost:3000`
 7. Commit con prefijo convencional
 8. PR hacia `develop` con `Closes #N`
@@ -578,6 +506,8 @@ Para un arreglo urgente de seguridad en producción cuando `develop` lleva cambi
 | `packages/shared/import-schemas.ts` | Zod schemas para las 6 secciones. **Fuente de verdad** |
 | `packages/shared/import-prompt.ts` | Genera el prompt del modo manual con `generateImportPrompt()` |
 | `apps/web/src/actions/import.ts` | `bulkImport` + `checkDuplicates` con Prisma |
+| `apps/web/src/lib/duplicates.ts` | Criterio de duplicado de cada tipo de elemento |
+| `apps/web/src/lib/fuzzy-match.ts` | Comparación de nombres (`isFuzzyMatch`) |
 | `apps/web/src/components/import/ReviewStep.tsx` | Paso 3: tabs por sección, checkboxes, badge "Duplicado" |
 
 ### Archivos clave (android)

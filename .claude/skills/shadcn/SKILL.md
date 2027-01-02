@@ -1,11 +1,11 @@
 ---
 name: shadcn
-description: shadcn/ui 4.7+ con @base-ui/react — diferencias críticas vs Radix y patrones correctos
+description: shadcn/ui 4.x con @base-ui/react — diferencias críticas vs Radix y patrones correctos
 metadata:
   type: skill
 ---
 
-# shadcn/ui 4.7+ (@base-ui/react)
+# shadcn/ui 4.x (@base-ui/react)
 
 Esta versión usa `@base-ui/react` en vez de Radix UI. Hay breaking changes importantes.
 
